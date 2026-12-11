@@ -39,3 +39,8 @@ GLFWwindow* WindowManager::getWindowRef()
 {
 	return mpWindow;
 }
+
+WindowManager::~WindowManager()
+{
+	cleanup();
+}

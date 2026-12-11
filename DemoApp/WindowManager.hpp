@@ -10,13 +10,16 @@ constexpr uint32_t HEIGHT = 600;
 class WindowManager {
 public:
 	bool initWindow();
-	bool cleanup();
 
 	void pollWindowEvents();
 
 	bool shouldCloseWindow();
 
 	GLFWwindow* getWindowRef();
+
+	~WindowManager();
 private:
+	bool cleanup();
+
 	GLFWwindow* mpWindow;
 };

@@ -82,7 +82,6 @@ struct SwapChainSupportDetails
 class VulkanManager {
 public:
 	bool initVulkan(GLFWwindow* window);
-	bool cleanupVulkan();
 	bool drawFrame(GLFWwindow* window, float dt, bool* needToReloadGUI_Flag = nullptr);
 	void markFramebuffersResized();
 	void updateGUI();
@@ -102,10 +101,12 @@ public:
 
 	VulkanManager() = default;
 	VulkanManager(const VulkanManager&) = default;
+	~VulkanManager();
 	VulkanManager& operator=(VulkanManager&& other) = delete;
 	VulkanManager& operator=(const VulkanManager& other) = delete;
 private:
 	bool createInstance();
+	bool cleanupVulkan();
 	bool createSurface(GLFWwindow* window);
 
 	//Extensions
@@ -221,9 +222,7 @@ private:
 		VK_KHR_CREATE_RENDERPASS_2_EXTENSION_NAME
 	};
 
-	const std::vector<const char*> mValidationLayers = {
-		"VK_LAYER_KHRONOS_validation"
-	};
+	std::vector<const char*> mValidationLayers = {};
 
 	VkInstance mInstance = VK_NULL_HANDLE;
 	VkPhysicalDevice mPhysicalDevice = VK_NULL_HANDLE;

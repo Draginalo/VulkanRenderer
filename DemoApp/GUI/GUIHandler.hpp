@@ -7,11 +7,12 @@ class GUIHandler {
 public:
 	void initImGUI(GLFWwindow* window, VulkanManager* vulkanManager);
 	void checkGUI_State(GLFWwindow* window, VulkanManager* vulkanManager);
-	void cleanupGUI(VkDevice logicalDevice);
+	void cleanupGUI();
 
 	bool* getReloadGUI_Flag();
 private:
 	VkDescriptorPool mImGuiDescriptorPool = VK_NULL_HANDLE;
+	VkDevice mOwningDevice;
 	bool mNeedToReloadGUI = false;
 
 	//Explicit padding for compiler warning

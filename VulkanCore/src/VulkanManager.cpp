@@ -458,6 +458,11 @@ bool VulkanManager::drawFrame(GLFWwindow* window, float dt, bool* needToReloadGU
 	return true;
 }
 
+VulkanManager::~VulkanManager()
+{
+	cleanupVulkan();
+}
+
 bool VulkanManager::createInstance()
 {
 	//Saved as non const to avoid const expression compilation warning
@@ -488,17 +493,13 @@ bool VulkanManager::createInstance()
 	VkDebugUtilsMessengerCreateInfoEXT debugMessengerInfo{};
 	if (enableValidationLayers) 
 	{
-		createInfo.enabledLayerCount = static_cast<uint32_t>(mValidationLayers.size());
-		createInfo.ppEnabledLayerNames = mValidationLayers.data();
-
+		mValidationLayers.push_back("VK_LAYER_KHRONOS_validation");
 		populateDebugMessangerInfo(debugMessengerInfo);
-		createInfo.pNext = (VkDebugUtilsMessengerCreateInfoEXT*) &debugMessengerInfo;
+		createInfo.pNext = (VkDebugUtilsMessengerCreateInfoEXT*)&debugMessengerInfo;
 	}
-	else 
-	{
-		createInfo.enabledLayerCount = 0;
-		createInfo.pNext = nullptr;
-	}
+
+	createInfo.enabledLayerCount = static_cast<uint32_t>(mValidationLayers.size());
+	createInfo.ppEnabledLayerNames = mValidationLayers.data();
 
 	if (vkCreateInstance(&createInfo, nullptr, &mInstance) != VK_SUCCESS)
 	{
@@ -1417,7 +1418,20 @@ VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(VkDebugUtilsMessageSeverityFlagBits
 	(void)messageType;
 	(void)pUserData;
 
+	if (messageSeverity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT)
+	{ std::cerr << "\033[33m"; }
+	else if (messageSeverity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT)
+	{ std::cerr << "\033[31m"; }
+
 	std::cerr << "Validation Layer: " << pCallbackData->pMessage << std::endl;
+	std::cerr << "Object Handles: ";
+
+	for (uint32_t i = 0; i < pCallbackData->objectCount; i++)
+	{
+		std::cerr << pCallbackData->pObjects[i].objectHandle << " ";
+	}
+
+	std::cerr << "\033[0m" << std::endl << std::endl;
 
 	return VK_FALSE;
 }

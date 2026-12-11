@@ -28,6 +28,8 @@ void GUIHandler::initImGUI(GLFWwindow* window, VulkanManager* vulkanManager)
 	{
 		throw std::runtime_error("Failed to make ImGui descriptor pool...");
 	}
+	
+	mOwningDevice = vulkanManager->getLogicalDevice();
 
 	ImGui::CreateContext();
 
@@ -86,19 +88,19 @@ void GUIHandler::checkGUI_State(GLFWwindow* window, VulkanManager* vulkanManager
 {
 	if (mNeedToReloadGUI)
 	{
-		cleanupGUI(vulkanManager->getLogicalDevice());
+		cleanupGUI();
 		initImGUI(window, vulkanManager);
 		mNeedToReloadGUI = false;
 	}
 }
 
-void GUIHandler::cleanupGUI(VkDevice logicalDevice)
+void GUIHandler::cleanupGUI()
 {
-	vkDeviceWaitIdle(logicalDevice);
+	if (mOwningDevice == nullptr) { return; }
 
+	vkDeviceWaitIdle(mOwningDevice);
 	ImGui_ImplVulkan_Shutdown();
-
-	vkDestroyDescriptorPool(logicalDevice, mImGuiDescriptorPool, nullptr);
+	vkDestroyDescriptorPool(mOwningDevice, mImGuiDescriptorPool, nullptr);
 }
 
 bool* GUIHandler::getReloadGUI_Flag() { return &mNeedToReloadGUI; }

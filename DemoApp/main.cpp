@@ -27,9 +27,8 @@ int main() {
         prevTime = currTime;
     }
 
-    guiHandler.cleanupGUI(vulkanManager.getLogicalDevice());
-    vulkanManager.cleanupVulkan();
-    windowManager.cleanup();
+    //Needs to be destroyed before VulkanManager vkInstance
+    guiHandler.cleanupGUI();
 
     return 0;
 }
