@@ -16,11 +16,12 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/libs)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 LINK_DIRECTORIES(${CMAKE_BINARY_DIR}/libs)
 
-include(${CMAKE_CURRENT_LIST_DIR}/externals/cpm.cmake)
-include(${CMAKE_CURRENT_LIST_DIR}/externals/glm.cmake)
-include(${CMAKE_CURRENT_LIST_DIR}/externals/glfw.cmake)
-include(${CMAKE_CURRENT_LIST_DIR}/externals/imgui.cmake)
-include(${CMAKE_CURRENT_LIST_DIR}/externals/loadExternalHeaders.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/Utilities/cpm.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/Utilities/glm.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/Utilities/glfw.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/Utilities/imgui.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/Utilities/utility_includes.cmake)
 
 # Include sub-projects.
-add_subdirectory ("VulkanRenderer")
+add_subdirectory("VulkanCore")
+add_subdirectory("DemoApp")
