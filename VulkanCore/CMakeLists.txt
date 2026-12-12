@@ -24,7 +24,8 @@ if (MSVC)
             "/Zc:preprocessor" # Preprocessor uses standard
             "/external:W0"
             "/external:anglebrackets"
-            "/wd5045">
+            "/wd5045"
+        >
 
         $<$<CONFIG:Release>:
             "/Wall" # Enable warnings (level 4; use Wall for highest)
@@ -34,8 +35,9 @@ if (MSVC)
             "/Zc:__cplusplus" # CPP predefined macro is version
             "/Zc:preprocessor" # Preprocessor uses standard
             "/Zc:inline"
-            "/wd4711" "/wd4710" "/wd4738" "/wd5045">
-        )
+            "/wd4711" "/wd4710" "/wd4738" "/wd5045"
+        >
+    )
 
     target_compile_options(VulkanCore PRIVATE
         "${COMPILE_OPTIONS}"
