@@ -1,4 +1,5 @@
-#include "GUIHandler.hpp"
+#include "VulkanCore/GUIHandler.hpp"
+#include "VulkanCore/VulkanManager.hpp"
 
 void GUIHandler::initImGUI(GLFWwindow* window, VulkanManager* vulkanManager)
 {
@@ -53,14 +54,15 @@ void GUIHandler::initImGUI(GLFWwindow* window, VulkanManager* vulkanManager)
 	pipelineInfo.PipelineRenderingCreateInfo.colorAttachmentCount = 1;
 	pipelineInfo.PipelineRenderingCreateInfo.pColorAttachmentFormats = vulkanManager->getSwapChainImageFormatRef();
 	pipelineInfo.PipelineRenderingCreateInfo.depthAttachmentFormat = vulkanManager->getDepthFormat();
-	pipelineInfo.MSAASamples = vulkanManager->getMSAA_Samples();
+	pipelineInfo.Subpass = 0;
 
-	//if (!vulkanManager->getGraphicsPipeline()->dynamicRenderingEnabled())
-	//{
-	//	pipelineInfo.RenderPass = vulkanManager->getGraphicsPipeline()->getRenderPass();
-	//}
+	if (!vulkanManager->getUsingDynamicRendering())
+	{
+		pipelineInfo.RenderPass = vulkanManager->getGUIRenderPass();
+	}
 
-	SwapChainSupportDetails swapChainSupportDetails = vulkanManager->querySwapChainSupport(vulkanManager->getPhysicalDevice());
+	SwapChainSupportDetails swapChainSupportDetails = vulkanManager->getPhysicalDeviceManager().getSwapChainDetails(
+		vulkanManager->getPhysicalDeviceManager().getPhysicalDevice(), vulkanManager->getSurface());
 
 	uint32_t imageCount = swapChainSupportDetails.capabilities.minImageCount + 1;
 	if (swapChainSupportDetails.capabilities.maxImageCount > 0 && imageCount > swapChainSupportDetails.capabilities.maxImageCount)
@@ -72,13 +74,13 @@ void GUIHandler::initImGUI(GLFWwindow* window, VulkanManager* vulkanManager)
 
 	ImGui_ImplVulkan_InitInfo initInfo = {};
 	initInfo.Instance = vulkanManager->getInstance();
-	initInfo.PhysicalDevice = vulkanManager->getPhysicalDevice();
+	initInfo.PhysicalDevice = vulkanManager->getPhysicalDeviceManager().getPhysicalDevice();
 	initInfo.Device = vulkanManager->getLogicalDevice();
 	initInfo.Queue = vulkanManager->getGraphicsQueue();
 	initInfo.DescriptorPool = mImGuiDescriptorPool;
 	initInfo.MinImageCount = swapChainSupportDetails.capabilities.minImageCount;
 	initInfo.ImageCount = imageCount;
-	initInfo.UseDynamicRendering = true;
+	initInfo.UseDynamicRendering = vulkanManager->getUsingDynamicRendering();
 	initInfo.PipelineInfoMain = pipelineInfo;
 
 	ImGui_ImplVulkan_Init(&initInfo);

@@ -62,7 +62,7 @@ public:
 		BufferData* destUniformBuffers, BufferData* destStorageBuffers, uint32_t maxFramesInFlight);
 
 	virtual bool recordPipelineCommands(VkCommandBuffer commandBuffer, const Drawable* drawable, VkImage& swapChainImage,
-		VkImageView& swapChainImageView, uint32_t currFrame, void(__stdcall* fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*),
+		VkImageView& swapChainImageView, uint32_t imageIndex, uint32_t currFrame, void(__stdcall* fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*),
 		void(__stdcall* fpCmdEndRenderingKHR)(VkCommandBuffer)) = 0;
 
 	virtual void cleanupPipeline(VkDevice logicalDevice);

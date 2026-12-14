@@ -1,6 +1,7 @@
 #include "VulkanCore/Pipelines/GraphicsPipeline.hpp"
 #include "VulkanCore/UniformDescriptorHandlers/UniformDescriptorManager.hpp"
 #include "VulkanCore/Helpers/TextureImageHelpers.hpp"
+#include "VulkanCore/Helpers/BufferHelpers.hpp"
 
 bool GraphicsPipeline::createPipeline(VkDevice logicalDevice, VkExtent2D viewportExtent, VkFormat colorAttachmentFormat,
 	VkFormat depthAttachmentFormat, ConfigurablePipelineValues configValues,
@@ -13,6 +14,23 @@ bool GraphicsPipeline::createPipeline(VkDevice logicalDevice, VkExtent2D viewpor
 	}
 
 	mDynamicRenderingEnabled = usingDynamicRendering;
+
+	mRenderExtent = viewportExtent;
+	mDepthImage = configValues.targetDepthImage;
+	mDepthImageView = configValues.targetDepthImageView;
+	mMSAA_Image = configValues.targetMSAA_Image;
+	mMSAA_ImageView = configValues.targetMSAA_ImageView;
+
+	mMSAA_PipelineSamples = configValues.samples;
+
+	if (!mDynamicRenderingEnabled)
+	{
+		createRenderPass(logicalDevice, colorAttachmentFormat, depthAttachmentFormat, mMSAA_PipelineSamples);
+		
+		std::array<VkImageView, 3> attachments = { mMSAA_ImageView, mDepthImageView, VK_NULL_HANDLE };
+		createPipelineFramebuffers(logicalDevice, swapChainImageViews, attachments.data(),
+			(uint32_t)attachments.size(), 2);
+	}
 
 	std::vector<VkDescriptorSetLayout> layouts = {};
 
@@ -199,26 +217,11 @@ bool GraphicsPipeline::createPipeline(VkDevice logicalDevice, VkExtent2D viewpor
 	vkDestroyShaderModule(logicalDevice, vertShaderModule, nullptr);
 	vkDestroyShaderModule(logicalDevice, fragShaderModule, nullptr);
 
-	mRenderExtent = viewportExtent;
-	mDepthImage = configValues.targetDepthImage;
-	mDepthImageView = configValues.targetDepthImageView;
-	mMSAA_Image = configValues.targetMSAA_Image;
-	mMSAA_ImageView = configValues.targetMSAA_ImageView;
-
-	mMSAA_PipelineSamples = configValues.samples;
-
-	if (!mDynamicRenderingEnabled)
-	{
-		createRenderPass(logicalDevice, colorAttachmentFormat, depthAttachmentFormat, mMSAA_PipelineSamples);
-		createFramebuffers(logicalDevice, swapChainImageViews, *mDepthImageView, *mMSAA_ImageView,
-			mRenderExtent);
-	}
-
 	return true;
 }
 
-bool GraphicsPipeline::createRenderPass(VkDevice logicalDevice, VkFormat colorAttachmentFormat, VkFormat depthAttachmentFormat, 
-	VkSampleCountFlagBits samples)
+bool GraphicsPipeline::createRenderPass(VkDevice logicalDevice, VkFormat colorAttachmentFormat, 
+	VkFormat depthAttachmentFormat, VkSampleCountFlagBits samples)
 {
 	VkAttachmentDescription colorAttachment{};
 	colorAttachment.format = colorAttachmentFormat;
@@ -297,6 +300,13 @@ bool GraphicsPipeline::createRenderPass(VkDevice logicalDevice, VkFormat colorAt
 	return true;
 }
 
+bool GraphicsPipeline::createPipelineFramebuffers(VkDevice logicalDevice, std::vector<VkImageView> swapChainImageViews,
+	VkImageView* attachments, uint32_t attachmentCount, uint32_t swapChainAttachmentIndex)
+{
+	return createFramebuffers(logicalDevice, swapChainImageViews, attachments, attachmentCount,
+		swapChainAttachmentIndex, mRenderExtent, mFramebuffers, mRenderPass);
+}
+
 void GraphicsPipeline::cleanupPipeline(VkDevice logicalDevice)
 {
 	Pipeline::cleanupPipeline(logicalDevice);
@@ -304,41 +314,12 @@ void GraphicsPipeline::cleanupPipeline(VkDevice logicalDevice)
 	cleanupRenderPass(logicalDevice);
 }
 
-bool GraphicsPipeline::createFramebuffers(VkDevice logicalDevice, std::vector<VkImageView> imageViews, VkImageView depthImageView,
-	VkImageView msaaImageView, VkExtent2D extent)
-{
-	size_t imageViewCount = imageViews.size();
-
-	mFramebuffers.resize(imageViewCount);
-
-	for (size_t i = 0; i < imageViewCount; i++)
-	{
-		std::array<VkImageView, 3> attatchments = { msaaImageView, depthImageView, imageViews[i] };
-
-		VkFramebufferCreateInfo framebufferInfo{};
-		framebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-		framebufferInfo.renderPass = mRenderPass;
-		framebufferInfo.attachmentCount = static_cast<uint32_t>(attatchments.size());
-		framebufferInfo.pAttachments = attatchments.data();
-		framebufferInfo.width = extent.width;
-		framebufferInfo.height = extent.height;
-		framebufferInfo.layers = 1;
-
-		if (vkCreateFramebuffer(logicalDevice, &framebufferInfo, nullptr, &mFramebuffers[i]) != VK_SUCCESS)
-		{
-			std::cout << "\nFailed to create framebuffer..." << std::endl;
-			return false;
-		}
-	}
-
-	return true;
-}
-
 void GraphicsPipeline::cleanupRenderPass(VkDevice logicalDevice)
 {
 	if (mRenderPass != VK_NULL_HANDLE)
 	{
 		vkDestroyRenderPass(logicalDevice, mRenderPass, nullptr);
+		mRenderPass = VK_NULL_HANDLE;
 	}
 }
 
@@ -372,69 +353,80 @@ void GraphicsPipeline::bindPipeline(VkCommandBuffer commandBuffer)
 	vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, mPipeline);
 }
 
-bool GraphicsPipeline::recordPipelineCommands(VkCommandBuffer commandBuffer, const Drawable* drawable, VkImage& swapChainImage,
-	VkImageView& swapChainImageView, uint32_t currFrame, 
+bool GraphicsPipeline::recordPipelineCommands(VkCommandBuffer commandBuffer, const Drawable* drawable, 
+	VkImage& swapChainImage, VkImageView& swapChainImageView, uint32_t imageIndex, uint32_t currFrame, 
 	void (__stdcall *fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*),
 	void (__stdcall *fpCmdEndRenderingKHR)(VkCommandBuffer))
 {
-	//Transitions swap chain correct formats, accesses, and stages for rendering (as resolve attachment for msaa)
-	transitionImageLayout(commandBuffer, swapChainImage, VK_IMAGE_LAYOUT_UNDEFINED,
-		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_2_NONE, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_NONE,
-		VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 1, nullptr);
-
-	//Transitions multisampling color attachment formats, accesses, and stages for multisample rendering
-	transitionImageLayout(commandBuffer, *mMSAA_Image, VK_IMAGE_LAYOUT_UNDEFINED,
-		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_2_NONE, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT |
-		VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT, VK_PIPELINE_STAGE_2_NONE, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-		VK_IMAGE_ASPECT_COLOR_BIT, 1, nullptr);
-
-	//Transitions depth attachment formats, accesses, and stages for multisample rendering
-	transitionImageLayout(commandBuffer, *mDepthImage, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
-		VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
-		VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-		VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-		VK_IMAGE_ASPECT_DEPTH_BIT, 1, nullptr);
-
 	VkClearValue clearColor = { {{0.0f, 0.0f, 0.0f, 1.0f}} };
 	VkClearValue clearDepth = { { 1.0f, 0 } };
-	VkRenderingAttachmentInfoKHR colorAttachmentInfo{};
-	colorAttachmentInfo.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR;
-	colorAttachmentInfo.clearValue = clearColor;
-	colorAttachmentInfo.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-	colorAttachmentInfo.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-	colorAttachmentInfo.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-	colorAttachmentInfo.imageView = swapChainImageView;
 
-	//Adds resolve image information if using MSAA
-	if (mMSAA_PipelineSamples != VK_SAMPLE_COUNT_1_BIT)
+	if (mDynamicRenderingEnabled)
 	{
-		colorAttachmentInfo.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT;
-		colorAttachmentInfo.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-		colorAttachmentInfo.resolveImageView = swapChainImageView;
-		colorAttachmentInfo.imageView = *mMSAA_ImageView;
+		//Transitions swap chain correct formats, accesses, and stages for rendering (as resolve attachment for msaa)
+		transitionImageLayout(commandBuffer, swapChainImage, VK_IMAGE_LAYOUT_UNDEFINED,
+			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_2_NONE, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_NONE,
+			VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 1, nullptr);
+
+		//Transitions multisampling color attachment formats, accesses, and stages for multisample rendering
+		transitionImageLayout(commandBuffer, mMSAA_Image, VK_IMAGE_LAYOUT_UNDEFINED,
+			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_2_NONE, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT |
+			VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT, VK_PIPELINE_STAGE_2_NONE, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+			VK_IMAGE_ASPECT_COLOR_BIT, 1, nullptr);
+
+		//Transitions depth attachment formats, accesses, and stages for multisample rendering
+		transitionImageLayout(commandBuffer, mDepthImage, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+			VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+			VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+			VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+			VK_IMAGE_ASPECT_DEPTH_BIT, 1, nullptr);
+
+		VkRenderingAttachmentInfoKHR colorAttachmentInfo{};
+		colorAttachmentInfo.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR;
+		colorAttachmentInfo.clearValue = clearColor;
+		colorAttachmentInfo.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+		colorAttachmentInfo.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+		colorAttachmentInfo.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		colorAttachmentInfo.imageView = swapChainImageView;
+
+		//Adds resolve image information if using MSAA
+		if (mMSAA_PipelineSamples != VK_SAMPLE_COUNT_1_BIT)
+		{
+			colorAttachmentInfo.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT;
+			colorAttachmentInfo.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+			colorAttachmentInfo.resolveImageView = swapChainImageView;
+			colorAttachmentInfo.imageView = mMSAA_ImageView;
+		}
+
+		VkRenderingAttachmentInfoKHR depthAttachmentInfo{};
+		depthAttachmentInfo.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR;
+		depthAttachmentInfo.clearValue = clearDepth;
+		depthAttachmentInfo.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+		depthAttachmentInfo.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+		depthAttachmentInfo.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+		depthAttachmentInfo.resolveImageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+		depthAttachmentInfo.imageView = mDepthImageView;
+
+		//std::array<VkRenderingAttachmentInfoKHR, 1> colorAttachments = { colorAttachmentInfo };
+
+		VkRenderingInfoKHR renderingInfo{};
+		renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO_KHR;
+		renderingInfo.colorAttachmentCount = 1;
+		renderingInfo.pColorAttachments = &colorAttachmentInfo;
+		renderingInfo.renderArea.offset = { 0, 0 };
+		renderingInfo.renderArea.extent = mRenderExtent;
+		renderingInfo.layerCount = 1;
+		renderingInfo.pDepthAttachment = &depthAttachmentInfo;
+	
+		fpCmdBeginRenderingKHR(commandBuffer, &renderingInfo);
 	}
+	else
+	{
+		VkRenderPassBeginInfo renderPassBeginInfo = getRenderPassBeginInfo(imageIndex, mRenderExtent,
+			{ clearColor, clearDepth });
 
-	VkRenderingAttachmentInfoKHR depthAttachmentInfo{};
-	depthAttachmentInfo.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR;
-	depthAttachmentInfo.clearValue = clearDepth;
-	depthAttachmentInfo.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-	depthAttachmentInfo.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-	depthAttachmentInfo.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-	depthAttachmentInfo.resolveImageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
-	depthAttachmentInfo.imageView = *mDepthImageView;
-
-	//std::array<VkRenderingAttachmentInfoKHR, 1> colorAttachments = { colorAttachmentInfo };
-
-	VkRenderingInfoKHR renderingInfo{};
-	renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO_KHR;
-	renderingInfo.colorAttachmentCount = 1;
-	renderingInfo.pColorAttachments = &colorAttachmentInfo;
-	renderingInfo.renderArea.offset = { 0, 0 };
-	renderingInfo.renderArea.extent = mRenderExtent;
-	renderingInfo.layerCount = 1;
-	renderingInfo.pDepthAttachment = &depthAttachmentInfo;
-
-	fpCmdBeginRenderingKHR(commandBuffer, &renderingInfo);
+		vkCmdBeginRenderPass(commandBuffer, &renderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
+	}
 
 	VkViewport viewport{};
 	viewport.x = 0.0f;
@@ -454,7 +446,14 @@ bool GraphicsPipeline::recordPipelineCommands(VkCommandBuffer commandBuffer, con
 
 	drawable->draw(commandBuffer, currFrame);
 
-	fpCmdEndRenderingKHR(commandBuffer);
+	if (mDynamicRenderingEnabled)
+	{
+		fpCmdEndRenderingKHR(commandBuffer);
+	}
+	else
+	{
+		vkCmdEndRenderPass(commandBuffer);
+	}
 
 	return true;
 }

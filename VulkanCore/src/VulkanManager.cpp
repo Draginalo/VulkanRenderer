@@ -18,12 +18,13 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 	createInstance();
 	setUpDebugMessenger();
 	createSurface(window);
-	pickPhysicalDevice();
+	mPhysicalDeviceManager.pickPhysicalDevice(mInstance, mSurface, mRequiredDeviceExtension);
 	createLogicalDevice();
 	createSwapChain(window);
-	createSwapChainImageViews();
 	createCommandPool();
 	createCommandBuffers();
+	
+	initGUI(window);
 
 	//Creates global color and depth attachments
 	createDepthResources();
@@ -36,8 +37,8 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 	//Loads texture for model (TODO: Combine this with model loading in a dedicated model loader to save the texture and model in a 
 	// storage list somewhere lfor assigning pointers to those assets)
 	uint32_t texMipLevels = 0;
-	createTextureImage(mLogicalDevice, mPhysicalDevice, mTextureImage, mTextureMemory, mCommandPool, mGraphicsQueue,
-		"Assets/Models/Room/room.png", texMipLevels);
+	createTextureImage(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), mTextureImage, mTextureMemory, 
+		mCommandPool, mGraphicsQueue, "Assets/Models/Room/room.png", texMipLevels);
 
 	if (!createImageView(mLogicalDevice, mTextureImage, &mTextureImageView, VK_FORMAT_R8G8B8A8_SRGB,
 		VK_IMAGE_ASPECT_COLOR_BIT, texMipLevels) != VK_SUCCESS)
@@ -47,10 +48,11 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 	}
 
 	//Creates texture sampler for mesh
-	createTextureSampler(mLogicalDevice, mPhysicalDevice, &mTextureSampler);
+	createTextureSampler(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), &mTextureSampler);
 
 	//Creates the house mesh
-	mHouseMesh.createVertexDataFromModel(mLogicalDevice, mPhysicalDevice, mCommandPool, mGraphicsQueue, "Assets/Models/Room/room.obj");
+	mHouseMesh.createVertexDataFromModel(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), 
+		mCommandPool, mGraphicsQueue, "Assets/Models/Room/room.obj");
 
 	////Manual defining of the uniform descriptors for the pipelines to be used
 
@@ -134,19 +136,19 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 	//Creates the descriptor pool and descriptor sets for all the pipelines to be created
 	mUniformDescriptorManager.createDescriptorPool(mLogicalDevice, allPipelines, MAX_FRAMES_IN_FLIGHT);
 	mUniformDescriptorManager.createPipelineSpecificDescriptorSets(allPipelines, 
-		mLogicalDevice, mPhysicalDevice, MAX_FRAMES_IN_FLIGHT);
+		mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), MAX_FRAMES_IN_FLIGHT);
 	//mGraphicsPipeline.createPipelineMaterial()
 
 
 	//Defiens config values for scene 1 graphics pipeline creation, including shaders and the vertex input data for the vertex shader
 	ConfigurablePipelineValues configValues{};
-	configValues.samples = mMSAA_Samples;
+	configValues.samples = mPhysicalDeviceManager.getMsaaSampleCount();
 	configValues.primitiveTopology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 	configValues.depthWriteEnabled = true;
-	configValues.targetDepthImage = &mDepthImage;
-	configValues.targetDepthImageView = &mDepthImageView;
-	configValues.targetMSAA_Image = &mMSAA_ColorImage;
-	configValues.targetMSAA_ImageView = &mMSAA_ColorImageView;
+	configValues.targetDepthImage = mDepthImage;
+	configValues.targetDepthImageView = mDepthImageView;
+	configValues.targetMSAA_Image = mMSAA_ColorImage;
+	configValues.targetMSAA_ImageView = mMSAA_ColorImageView;
 
 	const char* vertShader = "Assets/Shaders/ByteEncoded/RenderModel_VS.spv";
 	const char* fragShader = "Assets/Shaders/ByteEncoded/RenderModel_FS.spv";
@@ -158,13 +160,13 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 
 	//Defiens config values for scene 2 graphics pipeline creation
 	configValues = {};
-	configValues.samples = mMSAA_Samples;
+	configValues.samples = mPhysicalDeviceManager.getMsaaSampleCount();
 	configValues.primitiveTopology = VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
 	configValues.depthWriteEnabled = false;
-	configValues.targetDepthImage = &mDepthImage;
-	configValues.targetDepthImageView = &mDepthImageView;
-	configValues.targetMSAA_Image = &mMSAA_ColorImage;
-	configValues.targetMSAA_ImageView = &mMSAA_ColorImageView;
+	configValues.targetDepthImage = mDepthImage;
+	configValues.targetDepthImageView = mDepthImageView;
+	configValues.targetMSAA_Image = mMSAA_ColorImage;
+	configValues.targetMSAA_ImageView = mMSAA_ColorImageView;
 
 	vertShader = "Assets/Shaders/ByteEncoded/RenderParticles_VS.spv";
 	fragShader = "Assets/Shaders/ByteEncoded/RenderParticles_FS.spv";
@@ -257,6 +259,20 @@ bool VulkanManager::cleanupVulkan()
 		vkDestroySemaphore(mLogicalDevice, mRenderFinishedSemaphores[i], nullptr);
 	}
 
+	for (VkFramebuffer framebuffer : mImGUIFramebuffers)
+	{
+		vkDestroyFramebuffer(mLogicalDevice, framebuffer, nullptr);
+	}
+
+	mImGUIFramebuffers.clear();
+
+	if (mImGUIRenderPass != VK_NULL_HANDLE)
+	{
+		vkDestroyRenderPass(mLogicalDevice, mImGUIRenderPass, nullptr);
+	}
+
+	mGUIHandler.cleanupGUI();
+
 	vkDestroyCommandPool(mLogicalDevice, mCommandPool, nullptr);
 
 	cleanupSwapChain();
@@ -302,7 +318,7 @@ bool VulkanManager::cleanupVulkan()
 	return false;
 }
 
-bool VulkanManager::drawFrame(GLFWwindow* window, float dt, bool* needToReloadGUI_Flag)
+bool VulkanManager::drawFrame(GLFWwindow* window, float dt)
 {
 	VkSubmitInfo submitInfo{};
 
@@ -386,20 +402,28 @@ bool VulkanManager::drawFrame(GLFWwindow* window, float dt, bool* needToReloadGU
 			for (const Drawable* currDrawable : materialsToRender.second)
 			{
 				pipelineToRender->recordPipelineCommands(mCommandBuffers[mCurrentFrame], currDrawable,
-					mSwapChainImages[imageIndex], mSwapChainImageViews[imageIndex], mCurrentFrame, fpCmdBeginRenderingKHR,
+					mSwapChainImages[imageIndex], mSwapChainImageViews[imageIndex], imageIndex, mCurrentFrame, fpCmdBeginRenderingKHR,
 					fpCmdEndRenderingKHR);
 			}
 		}
 	}
 
-	//Renders ImGui
-	renderGUI_DynamicRender(mCommandBuffers[mCurrentFrame], imageIndex);
 
-	//Transitions swap chain image to the correct formats, accesses, and stages for presenting
-	transitionImageLayout(mCommandBuffers[mCurrentFrame], mSwapChainImages[imageIndex], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-		VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_2_NONE,
-		VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT,
-		VK_IMAGE_ASPECT_COLOR_BIT, 1, fpCmdPipelineBarrier2);
+	if (mUsingDynamicRendering)
+	{
+		//Renders ImGui
+		renderGUI_DynamicRender(mCommandBuffers[mCurrentFrame], imageIndex);
+
+		//Transitions swap chain image to the correct formats, accesses, and stages for presenting
+		transitionImageLayout(mCommandBuffers[mCurrentFrame], mSwapChainImages[imageIndex], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+			VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_2_NONE,
+			VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT,
+			VK_IMAGE_ASPECT_COLOR_BIT, 1, fpCmdPipelineBarrier2);
+	}
+	else
+	{
+		renderGUI(mCommandBuffers[mCurrentFrame], imageIndex);
+	}
 
 	if (vkEndCommandBuffer(mCommandBuffers[mCurrentFrame]) != VK_SUCCESS)
 	{
@@ -451,9 +475,11 @@ bool VulkanManager::drawFrame(GLFWwindow* window, float dt, bool* needToReloadGU
 		return false;
 	}
 
-	handlePipelineChanges(needToReloadGUI_Flag);
+	handlePipelineChanges(mGUIHandler.getReloadGUI_Flag(), window);
 
 	mCurrentFrame = (mCurrentFrame + 1) % MAX_FRAMES_IN_FLIGHT;
+
+	mGUIHandler.checkGUI_State(window, this);
 
 	return true;
 }
@@ -622,143 +648,13 @@ void VulkanManager::registerExtensionFunctions(VkInstance instance)
 		vkGetInstanceProcAddr(instance, "vkCmdPipelineBarrier2KHR")));
 }
 
-bool VulkanManager::pickPhysicalDevice()
-{
-	uint32_t deviceCount = 0;
-	vkEnumeratePhysicalDevices(mInstance, &deviceCount, nullptr);
-	if (deviceCount == 0)
-	{
-		return false;
-	}
-
-	std::vector<VkPhysicalDevice> devices(deviceCount);
-	vkEnumeratePhysicalDevices(mInstance, &deviceCount, devices.data());
-
-	for (VkPhysicalDevice currDevice : devices)
-	{
-		if (deviceIsSuitable(currDevice))
-		{
-			mPhysicalDevice = currDevice;
-			mMSAA_Samples = getMaxUsableSampleCount();
-			return true;
-		}
-	}
-
-	std::cout << "\nFailed to find suitable physical device..." << std::endl;
-	return false;
-}
-
-bool VulkanManager::deviceIsSuitable(VkPhysicalDevice device)
-{
-	VkPhysicalDeviceProperties deviceProperties{};
-	vkGetPhysicalDeviceProperties(device, &deviceProperties);
-
-	bool supportsExtensions = supportsDeviceExtensions(device);
-
-	bool swapChainAdequite = false;
-	if (supportsExtensions)
-	{
-		SwapChainSupportDetails swapChainDetails = querySwapChainSupport(device);
-		swapChainAdequite = !swapChainDetails.formats.empty() && !swapChainDetails.presentModes.empty();
-	}
-
-	return deviceProperties.apiVersion >= VK_API_VERSION_1_3 
-		&& findSuitableQueueFamilies(device).containsAllFamilies()
-		&& supportsExtensions 
-		&& swapChainAdequite
-		&& supportsDeviceFeatures(device);
-}
-
-QueueFamiliesIndexStore VulkanManager::findSuitableQueueFamilies(VkPhysicalDevice device) const
-{
-	QueueFamiliesIndexStore queueIndexInfo{};
-	queueIndexInfo.graphicsFamalyIndex = -1;
-	queueIndexInfo.presentFamalyIndex = -1;
-
-	uint32_t queuePropertiesCount = 0;
-	vkGetPhysicalDeviceQueueFamilyProperties(device, &queuePropertiesCount, nullptr);
-
-	std::vector<VkQueueFamilyProperties> queueProperties(queuePropertiesCount);
-	vkGetPhysicalDeviceQueueFamilyProperties(device, &queuePropertiesCount, queueProperties.data());
-
-	uint32_t i = 0;
-	//Checks for graphics support
-	for (const VkQueueFamilyProperties& queueProperty : queueProperties)
-	{
-		//Not using an asyncronous compute queue
-		if ((queueProperty.queueFlags & VK_QUEUE_GRAPHICS_BIT) && (queueProperty.queueFlags & VK_QUEUE_COMPUTE_BIT))
-		{
-			queueIndexInfo.graphicsFamalyIndex = static_cast<int>(i);
-			queueIndexInfo.computeFamalyIndex = static_cast<int>(i);
-		}
-
-		VkBool32 presentSupported = VK_FALSE;
-		vkGetPhysicalDeviceSurfaceSupportKHR(device, i, mSurface, &presentSupported);
-
-		if (presentSupported)
-		{
-			queueIndexInfo.presentFamalyIndex = static_cast<int>(i);
-		}
-
-		if (queueIndexInfo.containsAllFamilies())
-		{
-			break;
-		}
-
-		i++;
-	}
-
-	return queueIndexInfo;
-}
-
-bool VulkanManager::supportsDeviceExtensions(VkPhysicalDevice device)
-{
-	uint32_t queueExtensionsCount = 0;
-	vkEnumerateDeviceExtensionProperties(device, nullptr, &queueExtensionsCount, nullptr);
-
-	std::vector<VkExtensionProperties> avalableQueueExtensions(queueExtensionsCount);
-	vkEnumerateDeviceExtensionProperties(device, nullptr, &queueExtensionsCount, avalableQueueExtensions.data());
-
-	std::set<std::string> requiredExtensionNames(mRequiredDeviceExtension.begin(), mRequiredDeviceExtension.end());
-
-	//Checks for extension support by removing extension from required extensions list when one is found
-	for (const VkExtensionProperties& queueExtension : avalableQueueExtensions)
-	{
-		requiredExtensionNames.erase(queueExtension.extensionName);
-	}
-
-	return requiredExtensionNames.empty();
-}
-
-bool VulkanManager::supportsDeviceFeatures(VkPhysicalDevice device)
-{
-	//Checks for feature support
-	VkPhysicalDeviceFeatures2 deviceFeatures{};
-	VkPhysicalDeviceVulkan13Features deviceVulkan13Features{};
-	VkPhysicalDeviceExtendedDynamicStateFeaturesEXT deviceExtendedStateFeatures{};
-
-	deviceExtendedStateFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT;
-
-	deviceVulkan13Features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
-	deviceVulkan13Features.pNext = (VkPhysicalDeviceDynamicRenderingFeatures*)&deviceExtendedStateFeatures;
-	deviceVulkan13Features.dynamicRendering = VK_TRUE;
-	deviceVulkan13Features.synchronization2 = VK_TRUE;
-
-	deviceFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
-	deviceFeatures.pNext = (VkPhysicalDeviceVulkan13Features*)&deviceVulkan13Features;
-
-	vkGetPhysicalDeviceFeatures2(device, &deviceFeatures);
-
-	return deviceVulkan13Features.synchronization2 && deviceVulkan13Features.dynamicRendering && 
-		deviceExtendedStateFeatures.extendedDynamicState && deviceFeatures.features.samplerAnisotropy;
-}
-
-VkFormat VulkanManager::findSupportedFormat(const std::vector<VkFormat>& candidates, VkImageTiling tiling, VkFormatFeatureFlags features) const
+VkFormat VulkanManager::findSupportedFormat(const std::vector<VkFormat>& candidates, VkImageTiling tiling, 
+	VkFormatFeatureFlags features) const
 {
 	for (VkFormat format : candidates)
 	{
 		VkFormatProperties properties{};
-		vkGetPhysicalDeviceFormatProperties(mPhysicalDevice, format, &properties);
+		vkGetPhysicalDeviceFormatProperties(mPhysicalDeviceManager.getPhysicalDevice(), format, &properties);
 
 		if (tiling == VK_IMAGE_TILING_LINEAR && (properties.linearTilingFeatures & features) == features)
 		{
@@ -787,9 +683,8 @@ bool VulkanManager::hasStencilComponent(VkFormat format)
 bool VulkanManager::createLogicalDevice()
 {
 	//Can replace this with the previously found queue index info when determining queue family suitability
-	QueueFamiliesIndexStore queueFamilyIndeciesInfo = findSuitableQueueFamilies(mPhysicalDevice);
 	std::vector<VkDeviceQueueCreateInfo> queueCreateInfos;
-	std::set<uint32_t> queueFamilyIndecies = queueFamilyIndeciesInfo.getVectorOfIndecies();
+	std::set<uint32_t> queueFamilyIndecies = mPhysicalDeviceManager.getQueueFamaliesData().getVectorOfIndecies();
 
 	float queuePriority = 1.0;
 
@@ -843,15 +738,18 @@ bool VulkanManager::createLogicalDevice()
 		deviceCreateInfo.enabledLayerCount = 0;
 	}
 
-	if (vkCreateDevice(mPhysicalDevice, &deviceCreateInfo, nullptr, &mLogicalDevice) != VK_SUCCESS)
+	if (vkCreateDevice(mPhysicalDeviceManager.getPhysicalDevice(), &deviceCreateInfo, nullptr, &mLogicalDevice) != VK_SUCCESS)
 	{
 		std::cout << "\nFailed to create logical device..." << std::endl;
 		return false;
 	}
 
-	vkGetDeviceQueue(mLogicalDevice, static_cast<uint32_t>(queueFamilyIndeciesInfo.graphicsFamalyIndex), 0, &mGraphicsQueue);
-	vkGetDeviceQueue(mLogicalDevice, static_cast<uint32_t>(queueFamilyIndeciesInfo.computeFamalyIndex), 0, &mComputeQueue);
-	vkGetDeviceQueue(mLogicalDevice, static_cast<uint32_t>(queueFamilyIndeciesInfo.presentFamalyIndex), 0, &mPresentQueue);
+	vkGetDeviceQueue(mLogicalDevice, static_cast<uint32_t>(
+		mPhysicalDeviceManager.getQueueFamaliesData().graphicsFamalyIndex), 0, &mGraphicsQueue);
+	vkGetDeviceQueue(mLogicalDevice, static_cast<uint32_t>(
+		mPhysicalDeviceManager.getQueueFamaliesData().computeFamalyIndex), 0, &mComputeQueue);
+	vkGetDeviceQueue(mLogicalDevice, static_cast<uint32_t>(
+		mPhysicalDeviceManager.getQueueFamaliesData().presentFamalyIndex), 0, &mPresentQueue);
 
 	return true;
 }
@@ -867,41 +765,17 @@ bool VulkanManager::createSurface(GLFWwindow* window)
 	return true;
 }
 
-SwapChainSupportDetails VulkanManager::querySwapChainSupport(VkPhysicalDevice device) const
-{
-	SwapChainSupportDetails swapChainDetails{};
-
-	vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device, mSurface, &swapChainDetails.capabilities);
-
-	uint32_t formatsCount;
-	vkGetPhysicalDeviceSurfaceFormatsKHR(device, mSurface, &formatsCount, nullptr);
-
-	if (formatsCount != 0)
-	{
-		swapChainDetails.formats.resize(formatsCount);
-		vkGetPhysicalDeviceSurfaceFormatsKHR(device, mSurface, &formatsCount, swapChainDetails.formats.data());
-	}
-
-	uint32_t presentModesCount;
-	vkGetPhysicalDeviceSurfacePresentModesKHR(device, mSurface, &presentModesCount, nullptr);
-
-	if (presentModesCount != 0)
-	{
-		swapChainDetails.presentModes.resize(presentModesCount);
-		vkGetPhysicalDeviceSurfacePresentModesKHR(device, mSurface, &presentModesCount, swapChainDetails.presentModes.data());
-	}
-
-	return swapChainDetails;
-}
-
 //Getters
 VkInstance VulkanManager::getInstance() const { return mInstance; }
 VkDevice VulkanManager::getLogicalDevice() const { return mLogicalDevice; }
-VkPhysicalDevice VulkanManager::getPhysicalDevice() const { return mPhysicalDevice; }
+VkSurfaceKHR VulkanManager::getSurface() const { return mSurface; }
+const PhysicalDeviceManager& VulkanManager::getPhysicalDeviceManager() const { return mPhysicalDeviceManager; }
 const VkFormat* VulkanManager::getSwapChainImageFormatRef() const { return &mSwapChainImageFormat; }
 VkFormat VulkanManager::getDepthFormat() const { return mDepthFormat; }
-VkSampleCountFlagBits VulkanManager::getMSAA_Samples() const { return mMSAA_Samples; }
+VkSampleCountFlagBits VulkanManager::getMSAA_Samples() const { return mPhysicalDeviceManager.getMsaaSampleCount(); }
 VkQueue VulkanManager::getGraphicsQueue() const { return mGraphicsQueue; }
+VkRenderPass VulkanManager::getGUIRenderPass() const { return mImGUIRenderPass; }
+bool VulkanManager::getUsingDynamicRendering() const { return mUsingDynamicRendering; }
 
 VkSurfaceFormatKHR VulkanManager::chooseSwapSurfaceFormat(const std::vector<VkSurfaceFormatKHR> availableFormats)
 {
@@ -952,19 +826,19 @@ VkExtent2D VulkanManager::chooseSwapExtent(const VkSurfaceCapabilitiesKHR& capab
 
 bool VulkanManager::createSwapChain(GLFWwindow* window)
 {
-	SwapChainSupportDetails swapChainSupportDetails = querySwapChainSupport(mPhysicalDevice);
+	SwapChainSupportDetails swapChainSupportDetails = 
+		mPhysicalDeviceManager.getSwapChainDetails(mPhysicalDeviceManager.getPhysicalDevice(), mSurface);
 
 	VkSurfaceFormatKHR swapFormat = chooseSwapSurfaceFormat(swapChainSupportDetails.formats);
 	VkPresentModeKHR swapPresentMode = chooseSwapPresentMode(swapChainSupportDetails.presentModes);
 	VkExtent2D swapExtents = chooseSwapExtent(swapChainSupportDetails.capabilities, window);
 
 	uint32_t imageCount = swapChainSupportDetails.capabilities.minImageCount + 1;
-	if (swapChainSupportDetails.capabilities.maxImageCount > 0 && imageCount > swapChainSupportDetails.capabilities.maxImageCount)
+	if (swapChainSupportDetails.capabilities.maxImageCount > 0 
+		&& imageCount > swapChainSupportDetails.capabilities.maxImageCount)
 	{
 		imageCount = swapChainSupportDetails.capabilities.maxImageCount;
 	}
-
-	imageCount = swapChainSupportDetails.capabilities.minImageCount;
 
 	VkSwapchainCreateInfoKHR swapChainCreateInfo{};
 	swapChainCreateInfo.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
@@ -976,23 +850,20 @@ bool VulkanManager::createSwapChain(GLFWwindow* window)
 	swapChainCreateInfo.imageArrayLayers = 1;
 	swapChainCreateInfo.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
 
-	QueueFamiliesIndexStore queueFamiliesInfo = findSuitableQueueFamilies(mPhysicalDevice);
 	uint32_t indeciesArr[] = {
-		static_cast<uint32_t>(queueFamiliesInfo.graphicsFamalyIndex),
-		static_cast<uint32_t>(queueFamiliesInfo.presentFamalyIndex)
+		static_cast<uint32_t>(mPhysicalDeviceManager.getQueueFamaliesData().graphicsFamalyIndex),
+		static_cast<uint32_t>(mPhysicalDeviceManager.getQueueFamaliesData().presentFamalyIndex)
 	};
 
-	if (queueFamiliesInfo.graphicsFamalyIndex != queueFamiliesInfo.presentFamalyIndex)
+	if (mPhysicalDeviceManager.graphicsFamIsPresentFam())
+	{
+		swapChainCreateInfo.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
+	}
+	else
 	{
 		swapChainCreateInfo.imageSharingMode = VK_SHARING_MODE_CONCURRENT;
 		swapChainCreateInfo.queueFamilyIndexCount = 2;
 		swapChainCreateInfo.pQueueFamilyIndices = indeciesArr;
-	}
-	else
-	{
-		swapChainCreateInfo.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
-		swapChainCreateInfo.queueFamilyIndexCount = 0;
-		swapChainCreateInfo.pQueueFamilyIndices = nullptr;
 	}
 
 	swapChainCreateInfo.preTransform = swapChainSupportDetails.capabilities.currentTransform;
@@ -1014,7 +885,7 @@ bool VulkanManager::createSwapChain(GLFWwindow* window)
 	mSwapChainImageFormat = swapFormat.format;
 	mSwapChainImageExtent = swapExtents;
 
-	return true;
+	return createSwapChainImageViews();
 }
 
 bool VulkanManager::recreateSwapChain(GLFWwindow* window)
@@ -1042,7 +913,6 @@ bool VulkanManager::recreateSwapChain(GLFWwindow* window)
 	vkFreeMemory(mLogicalDevice, mMSAA_ColorhMemory, nullptr);
 
 	createSwapChain(window);
-	createSwapChainImageViews();
 	createMSAA_ColorResources();
 	createDepthResources();
 
@@ -1052,8 +922,9 @@ bool VulkanManager::recreateSwapChain(GLFWwindow* window)
 
 		if (!mUsingDynamicRendering)
 		{
-			graphicsPipeline.createFramebuffers(mLogicalDevice, mSwapChainImageViews, mDepthImageView, mMSAA_ColorImageView,
-				mSwapChainImageExtent);
+			std::array<VkImageView, 3> attachments = { mMSAA_ColorImageView, mDepthImageView, VK_NULL_HANDLE };
+			graphicsPipeline.createPipelineFramebuffers(mLogicalDevice, mSwapChainImageViews, attachments.data(),
+				(uint32_t)attachments.size(), 2);
 		}
 	}
 	
@@ -1097,22 +968,28 @@ bool VulkanManager::createDepthResources()
 {
 	mDepthFormat = findDepthFormat();
 
-	if (!createImage(mLogicalDevice, mPhysicalDevice, mSwapChainImageExtent.width, mSwapChainImageExtent.height, 1, mMSAA_Samples,
-		mDepthFormat, VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-		mDepthImage, mDepthMemory)) {
+	if (!createImage(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), mSwapChainImageExtent.width, 
+		mSwapChainImageExtent.height, 1, mPhysicalDeviceManager.getMsaaSampleCount(), mDepthFormat, 
+		VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 
+		mDepthImage, mDepthMemory)) 
+	{
 		return false;
 	}
 
-	if (!createImageView(mLogicalDevice, mDepthImage, &mDepthImageView, mDepthFormat, VK_IMAGE_ASPECT_DEPTH_BIT, 1)) { return false; }
+	if (!createImageView(mLogicalDevice, mDepthImage, &mDepthImageView, mDepthFormat, VK_IMAGE_ASPECT_DEPTH_BIT, 1)) 
+	{ 
+		return false; 
+	}
 
 	return true;
 }
 
 bool VulkanManager::createMSAA_ColorResources()
 {
-	if (!createImage(mLogicalDevice, mPhysicalDevice, mSwapChainImageExtent.width, mSwapChainImageExtent.height, 1,
-		mMSAA_Samples, mSwapChainImageFormat, VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT |
-		VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, mMSAA_ColorImage, mMSAA_ColorhMemory))
+	if (!createImage(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), mSwapChainImageExtent.width, 
+		mSwapChainImageExtent.height, 1, mPhysicalDeviceManager.getMsaaSampleCount(), mSwapChainImageFormat, 
+		VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, 
+		VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, mMSAA_ColorImage, mMSAA_ColorhMemory))
 	{
 		return false;
 	}
@@ -1127,12 +1004,12 @@ bool VulkanManager::createMSAA_ColorResources()
 
 bool VulkanManager::createCommandPool()
 {
-	QueueFamiliesIndexStore queueFamilies = findSuitableQueueFamilies(mPhysicalDevice);
 
 	VkCommandPoolCreateInfo poolCreateInfo{};
 	poolCreateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
 	poolCreateInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
-	poolCreateInfo.queueFamilyIndex = static_cast<uint32_t>(queueFamilies.graphicsFamalyIndex);
+	poolCreateInfo.queueFamilyIndex = static_cast<uint32_t>(
+		mPhysicalDeviceManager.getQueueFamaliesData().graphicsFamalyIndex);
 
 	if (vkCreateCommandPool(mLogicalDevice, &poolCreateInfo, nullptr, &mCommandPool) != VK_SUCCESS)
 	{
@@ -1162,13 +1039,13 @@ bool VulkanManager::createCommandBuffers()
 	return true;
 }
 
-void VulkanManager::handlePipelineChanges(bool* needToReloadGUI_Flag)
+void VulkanManager::handlePipelineChanges(bool* needToReloadGUI_Flag, GLFWwindow* window)
 {
+	//Waits for device to finish up before switching scene
+	vkDeviceWaitIdle(mLogicalDevice);
+
 	if (mSwapScenesTriggered)
 	{
-		//Waits for device to finish up before switching scene
-		vkDeviceWaitIdle(mLogicalDevice);
-
 		for (const DrawableData& drawableData : mScenes[mCurrScene].sceneGameObjects)
 		{
 			mActiveRenderGraph.removeDrawableFromRenderTree(drawableData);
@@ -1187,8 +1064,7 @@ void VulkanManager::handlePipelineChanges(bool* needToReloadGUI_Flag)
 
 	if (mSwitchingRenderMethod)
 	{
-		//Waits for device to finish up before recreating pipelines
-		vkDeviceWaitIdle(mLogicalDevice);
+		mUsingDynamicRendering = !mUsingDynamicRendering;
 
 		for (GraphicsPipeline& graphicsPipeline : mGraphicsPipelineStorageList)
 		{
@@ -1201,13 +1077,13 @@ void VulkanManager::handlePipelineChanges(bool* needToReloadGUI_Flag)
 
 		//TODO: Store pipeline create data in the class and then just call create again instead of having to pass config values again
 		ConfigurablePipelineValues configValues{};
-		configValues.samples = mMSAA_Samples;
+		configValues.samples = mPhysicalDeviceManager.getMsaaSampleCount();
 		configValues.primitiveTopology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 		configValues.depthWriteEnabled = true;
-		configValues.targetDepthImage = &mDepthImage;
-		configValues.targetDepthImageView = &mDepthImageView;
-		configValues.targetMSAA_Image = &mMSAA_ColorImage;
-		configValues.targetMSAA_ImageView = &mMSAA_ColorImageView;
+		configValues.targetDepthImage = mDepthImage;
+		configValues.targetDepthImageView = mDepthImageView;
+		configValues.targetMSAA_Image = mMSAA_ColorImage;
+		configValues.targetMSAA_ImageView = mMSAA_ColorImageView;
 
 		const char* vertShader = "Assets/Shaders/ByteEncoded/RenderModel_VS.spv";
 		const char* fragShader = "Assets/Shaders/ByteEncoded/RenderModel_FS.spv";
@@ -1218,21 +1094,25 @@ void VulkanManager::handlePipelineChanges(bool* needToReloadGUI_Flag)
 			vertShader, fragShader, vertexInputInfo, mSwapChainImageViews, mUsingDynamicRendering);
 
 		configValues = {};
-		configValues.samples = mMSAA_Samples;
+		configValues.samples = mPhysicalDeviceManager.getMsaaSampleCount();
 		configValues.primitiveTopology = VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
 		configValues.depthWriteEnabled = false;
-		configValues.targetDepthImage = &mDepthImage;
-		configValues.targetDepthImageView = &mDepthImageView;
-		configValues.targetMSAA_Image = &mMSAA_ColorImage;
-		configValues.targetMSAA_ImageView = &mMSAA_ColorImageView;
+		configValues.targetDepthImage = mDepthImage;
+		configValues.targetDepthImageView = mDepthImageView;
+		configValues.targetMSAA_Image = mMSAA_ColorImage;
+		configValues.targetMSAA_ImageView = mMSAA_ColorImageView;
 
 		vertShader = "Assets/Shaders/ByteEncoded/RenderParticles_VS.spv";
 		fragShader = "Assets/Shaders/ByteEncoded/RenderParticles_FS.spv";
 
 		vertexInputInfo = Particle2D::getParticleInputData();
 
-		mGraphicsPipelineStorageList[1].createPipeline(mLogicalDevice, mSwapChainImageExtent, mSwapChainImageFormat, mDepthFormat, configValues,
-			vertShader, fragShader, vertexInputInfo, mSwapChainImageViews, mUsingDynamicRendering);
+		mGraphicsPipelineStorageList[1].createPipeline(mLogicalDevice, mSwapChainImageExtent, mSwapChainImageFormat, 
+			mDepthFormat, configValues, vertShader, fragShader, vertexInputInfo, mSwapChainImageViews, 
+			mUsingDynamicRendering);
+
+		mGUIHandler.cleanupGUI();
+		mGUIHandler.initImGUI(window, this);
 
 		mSwitchingRenderMethod = false;
 
@@ -1241,6 +1121,63 @@ void VulkanManager::handlePipelineChanges(bool* needToReloadGUI_Flag)
 			*needToReloadGUI_Flag = true;
 		}
 	}
+}
+
+void VulkanManager::initGUI(GLFWwindow* window)
+{
+	createGUIRenderPassData();
+	mGUIHandler.initImGUI(window, this);
+}
+
+bool VulkanManager::createGUIRenderPassData()
+{
+	VkAttachmentDescription colorAttachment{};
+	colorAttachment.format = mSwapChainImageFormat;
+	colorAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
+	colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+	colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	colorAttachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	colorAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	colorAttachment.initialLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+	colorAttachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+
+	VkAttachmentReference colorAttachmentRef{};
+	colorAttachmentRef.attachment = 0;
+	colorAttachmentRef.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+	VkSubpassDescription subPassDescription{};
+	subPassDescription.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+	subPassDescription.colorAttachmentCount = 1;
+	subPassDescription.pColorAttachments = &colorAttachmentRef;
+
+	//Dependencies to only allow image transitions to happen after the image has been retreived
+	VkSubpassDependency subPassDepedency{};
+	subPassDepedency.srcSubpass = VK_SUBPASS_EXTERNAL;
+	subPassDepedency.dstSubpass = 0;
+	subPassDepedency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	subPassDepedency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	subPassDepedency.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+	subPassDepedency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+
+	std::array<VkAttachmentDescription, 1> attachmentDescriptions = { colorAttachment };
+	VkRenderPassCreateInfo renderPassCreateInfo{};
+	renderPassCreateInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+	renderPassCreateInfo.attachmentCount = static_cast<uint32_t>(attachmentDescriptions.size());
+	renderPassCreateInfo.pAttachments = attachmentDescriptions.data();
+	renderPassCreateInfo.subpassCount = 1;
+	renderPassCreateInfo.pSubpasses = &subPassDescription;
+	renderPassCreateInfo.dependencyCount = 1;
+	renderPassCreateInfo.pDependencies = &subPassDepedency;
+
+	if (vkCreateRenderPass(mLogicalDevice, &renderPassCreateInfo, nullptr, &mImGUIRenderPass) != VK_SUCCESS)
+	{
+		std::cout << "\nFailed to create render pass..." << std::endl;
+		return false;
+	}
+
+	std::array<VkImageView, 1> attachments = { VK_NULL_HANDLE };
+	return createFramebuffers(mLogicalDevice, mSwapChainImageViews, attachments.data(), (uint32_t)attachments.size(),
+		0, mSwapChainImageExtent, mImGUIFramebuffers, mImGUIRenderPass);
 }
 
 void VulkanManager::handleInjectPipelineMemoryBarriers(VkCommandBuffer commandBuffer, Pipeline* sourcePipeline)
@@ -1312,17 +1249,6 @@ void VulkanManager::renderGUI_DynamicRender(VkCommandBuffer commandBuffer, uint3
 	colorAttachmentInfo.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 	colorAttachmentInfo.imageView = mSwapChainImageViews[imageIndex];
 
-	//Adds resolve image information if using MSAA
-	if (mMSAA_Samples != VK_SAMPLE_COUNT_1_BIT)
-	{
-		colorAttachmentInfo.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT;
-		colorAttachmentInfo.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-		colorAttachmentInfo.resolveImageView = mSwapChainImageViews[imageIndex];
-		colorAttachmentInfo.imageView = mMSAA_ColorImageView;
-	}
-
-	//std::array<VkRenderingAttachmentInfoKHR, 1> colorAttachments = { colorAttachmentInfo };
-
 	VkRenderingInfoKHR renderingInfo{};
 	renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO_KHR;
 	renderingInfo.colorAttachmentCount = 1;
@@ -1336,23 +1262,6 @@ void VulkanManager::renderGUI_DynamicRender(VkCommandBuffer commandBuffer, uint3
 	ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), commandBuffer, VK_NULL_HANDLE);
 
 	fpCmdEndRenderingKHR(commandBuffer);
-}
-
-VkSampleCountFlagBits VulkanManager::getMaxUsableSampleCount() const
-{
-	VkPhysicalDeviceProperties props{};
-	vkGetPhysicalDeviceProperties(mPhysicalDevice, &props);
-
-	VkSampleCountFlags count = props.limits.framebufferColorSampleCounts & props.limits.sampledImageDepthSampleCounts;
-
-	if (count & VK_SAMPLE_COUNT_64_BIT) { return VK_SAMPLE_COUNT_64_BIT; }
-	if (count & VK_SAMPLE_COUNT_32_BIT) { return VK_SAMPLE_COUNT_32_BIT; }
-	if (count & VK_SAMPLE_COUNT_16_BIT) { return VK_SAMPLE_COUNT_16_BIT; }
-	if (count & VK_SAMPLE_COUNT_8_BIT) { return VK_SAMPLE_COUNT_8_BIT; }
-	if (count & VK_SAMPLE_COUNT_4_BIT) { return VK_SAMPLE_COUNT_4_BIT; }
-	if (count & VK_SAMPLE_COUNT_2_BIT) { return VK_SAMPLE_COUNT_2_BIT; }
-
-	return VK_SAMPLE_COUNT_1_BIT;
 }
 
 void VulkanManager::markFramebuffersResized()
@@ -1394,16 +1303,28 @@ void VulkanManager::updateGUI()
 	ImGui::Render();
 }
 
-void VulkanManager::renderGUI(VkCommandBuffer commandBuffer)
+void VulkanManager::renderGUI(VkCommandBuffer commandBuffer, uint32_t framebufferIndex)
 {
 	updateGUI();
-	ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), commandBuffer, VK_NULL_HANDLE);
+
+	VkRenderPassBeginInfo renderPassBeginInfo{};
+	renderPassBeginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+	renderPassBeginInfo.renderPass = mImGUIRenderPass;
+	renderPassBeginInfo.framebuffer = mImGUIFramebuffers[framebufferIndex];
+	renderPassBeginInfo.renderArea.offset = { 0, 0 };
+	renderPassBeginInfo.renderArea.extent = mSwapChainImageExtent;
+
+	vkCmdBeginRenderPass(commandBuffer, &renderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
+
+	ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), commandBuffer);
+
+	vkCmdEndRenderPass(commandBuffer);
 }
 
-bool QueueFamiliesIndexStore::containsAllFamilies() const 
+bool QueueFamiliesData::hasAllNecessaryFamilies() const 
 { return graphicsFamalyIndex != -1 && computeFamalyIndex != -1 && presentFamalyIndex != -1; }
 
-std::set<uint32_t> QueueFamiliesIndexStore::getVectorOfIndecies()
+std::set<uint32_t> QueueFamiliesData::getVectorOfIndecies() const
 {
 	return std::set<uint32_t> {
 		static_cast<uint32_t>(graphicsFamalyIndex),

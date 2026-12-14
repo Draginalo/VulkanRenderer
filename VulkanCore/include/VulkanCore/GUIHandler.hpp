@@ -1,7 +1,9 @@
 #pragma once
 
 #include <glfw/glfw3.h>
-#include "VulkanCore/VulkanManager.hpp"
+#include <vulkan/vulkan.h>
+
+class VulkanManager;
 
 class GUIHandler {
 public:
@@ -16,5 +18,9 @@ private:
 	bool mNeedToReloadGUI = false;
 
 	//Explicit padding for compiler warning
-	uint8_t padding[7] = {};
+	#if defined(_WIN64) || defined(__x86_64__)
+		uint8_t padding[7] = {};
+	#else
+		uint8_t padding[3] = {};
+	#endif
 };

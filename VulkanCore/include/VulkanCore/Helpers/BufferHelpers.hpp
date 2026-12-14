@@ -2,12 +2,17 @@
 
 #include <vulkan/vulkan.h>
 #include <iostream>
+#include <vector>
 
 bool createBuffer(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, VkDeviceSize size, VkBufferUsageFlags usage,
 	VkMemoryPropertyFlags properties, VkBuffer& buffer, VkDeviceMemory& bufferMemory);
 
 bool copyBuffer(VkDevice logicalDevice, VkBuffer srcBuffer, VkBuffer dstBuffer, VkDeviceSize size,
 	VkCommandPool commandPool, VkQueue submitQueue);
+
+bool createFramebuffers(VkDevice logicalDevice, std::vector<VkImageView> swapChainImageViews,
+	VkImageView* attachments, uint32_t attachmentCount, uint32_t swapChainAttachmentIndex,
+	VkExtent2D extent, std::vector<VkFramebuffer>& framebuffers, VkRenderPass renderPass);
 
 bool beginSingleTimeCommandBuffer(VkDevice logicalDevice, VkCommandBuffer* pCommandBuffer, VkCommandPool commandPool);
 bool endSingleTimeCommandBuffer(VkDevice logicalDevice, VkCommandBuffer commandBuffer, VkCommandPool commandPool, VkQueue submitQueue);

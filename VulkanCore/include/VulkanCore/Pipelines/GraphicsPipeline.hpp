@@ -11,10 +11,10 @@
 //Struct to pass the main configurable values when creating the pipeline (rather than moving all the create info 
 // structs as parameters). Might need to refactor to have a better way of creating different pipelines
 struct ConfigurablePipelineValues {
-	VkImageView* targetDepthImageView;
-	VkImage* targetDepthImage;
-	VkImageView* targetMSAA_ImageView;
-	VkImage* targetMSAA_Image;
+	VkImageView targetDepthImageView;
+	VkImage targetDepthImage;
+	VkImageView targetMSAA_ImageView;
+	VkImage targetMSAA_Image;
 
 	VkPrimitiveTopology primitiveTopology;
 	VkBool32 depthWriteEnabled;
@@ -39,10 +39,10 @@ public:
 		std::vector<VkImageView> swapChainImageViews, bool usingDynamicRendering);
 	bool createRenderPass(VkDevice logicalDevice, VkFormat colorAttachmentFormat, VkFormat depthAttachmentFormat,
 		VkSampleCountFlagBits samples);
+	bool createPipelineFramebuffers(VkDevice logicalDevice, std::vector<VkImageView> swapChainImageViews,
+		VkImageView* attachments, uint32_t attachmentCount, uint32_t swapChainAttachmentIndex);
 
 	void cleanupPipeline(VkDevice logicalDevice) override;
-	bool createFramebuffers(VkDevice logicalDevice, std::vector<VkImageView> imageViews, VkImageView depthImageView, 
-		VkImageView msaaImageView, VkExtent2D extent);
 	void cleanupRenderPass(VkDevice logicalDevice);
 	void cleanupFrambuffers(VkDevice logicalDevice);
 
@@ -57,7 +57,7 @@ public:
 
 	void bindPipeline(VkCommandBuffer commandBuffer) override;
 	bool recordPipelineCommands(VkCommandBuffer commandBuffer, const Drawable* drawable, VkImage& swapChainImage, 
-		VkImageView& swapChainImageView, uint32_t currFrame, 
+		VkImageView& swapChainImageView, uint32_t imageIndex, uint32_t currFrame,
 		void (__stdcall *fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*), 
 		void (__stdcall *fpCmdEndRenderingKHR)(VkCommandBuffer)) override;
 
@@ -65,11 +65,11 @@ public:
 private:
 	VkRenderPass mRenderPass = VK_NULL_HANDLE;
 
-	VkImageView* mDepthImageView = nullptr;
-	VkImage* mDepthImage = nullptr;
+	VkImageView mDepthImageView = nullptr;
+	VkImage mDepthImage = nullptr;
 
-	VkImageView* mMSAA_ImageView = nullptr;
-	VkImage* mMSAA_Image = nullptr;
+	VkImageView mMSAA_ImageView = nullptr;
+	VkImage mMSAA_Image = nullptr;
 
 	std::vector<VkFramebuffer> mFramebuffers;
 

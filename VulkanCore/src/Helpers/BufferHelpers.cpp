@@ -61,6 +61,37 @@ bool copyBuffer(VkDevice logicalDevice, VkBuffer srcBuffer, VkBuffer dstBuffer, 
 	return true;
 }
 
+bool createFramebuffers(VkDevice logicalDevice, std::vector<VkImageView> swapChainImageViews,
+	VkImageView* attachments, uint32_t attachmentCount, uint32_t swapChainAttachmentIndex,
+	VkExtent2D extent, std::vector<VkFramebuffer>& framebuffers, VkRenderPass renderPass)
+{
+	size_t imageViewCount = swapChainImageViews.size();
+
+	framebuffers.resize(imageViewCount);
+
+	for (size_t i = 0; i < imageViewCount; i++)
+	{
+		attachments[swapChainAttachmentIndex] = swapChainImageViews[i];
+
+		VkFramebufferCreateInfo framebufferInfo{};
+		framebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+		framebufferInfo.renderPass = renderPass;
+		framebufferInfo.attachmentCount = attachmentCount;
+		framebufferInfo.pAttachments = attachments;
+		framebufferInfo.width = extent.width;
+		framebufferInfo.height = extent.height;
+		framebufferInfo.layers = 1;
+
+		if (vkCreateFramebuffer(logicalDevice, &framebufferInfo, nullptr, &framebuffers[i]) != VK_SUCCESS)
+		{
+			std::cout << "\nFailed to create framebuffer..." << std::endl;
+			return false;
+		}
+	}
+
+	return true;
+}
+
 bool beginSingleTimeCommandBuffer(VkDevice logicalDevice, VkCommandBuffer* pCommandBuffer, VkCommandPool commandPool)
 {
 	VkCommandBufferAllocateInfo cmdBufferAllocateInfo{};

@@ -28,6 +28,8 @@
 #include "UniformDescriptorHandlers/UniformDescriptors/UniformImageDescriptor.hpp"
 #include "GameObject.hpp"
 #include "RenderGraph.hpp"
+#include "PhysicalDeviceManager.hpp"
+#include "GUIHandler.hpp"
 
 #ifdef NDEBUG
 	const bool enableValidationLayers = false;
@@ -40,15 +42,6 @@ VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(
 	VkDebugUtilsMessageTypeFlagsEXT messageType,
 	const VkDebugUtilsMessengerCallbackDataEXT* pCallbackData,
 	void* pUserData);
-
-struct QueueFamiliesIndexStore {
-	int graphicsFamalyIndex = -1;
-	int computeFamalyIndex = -1;
-	int presentFamalyIndex = -1;
-
-	bool containsAllFamilies() const;
-	std::set<uint32_t> getVectorOfIndecies();
-};
 
 enum Scene
 {
@@ -67,37 +60,26 @@ struct SceneData
 	uint8_t padding[3] = {};
 };
 
-struct SwapChainSupportDetails
-{
-	std::vector<VkSurfaceFormatKHR> formats;
-	std::vector<VkPresentModeKHR> presentModes;
-	VkSurfaceCapabilitiesKHR capabilities;
-
-	//Explicit padding for x64 since struct size is not divisable by 8 in x64
-	#if defined(_WIN64) || defined(__x86_64__)
-		uint8_t padding[4];
-	#endif
-};
-
 class VulkanManager {
 public:
 	bool initVulkan(GLFWwindow* window);
-	bool drawFrame(GLFWwindow* window, float dt, bool* needToReloadGUI_Flag = nullptr);
+	bool drawFrame(GLFWwindow* window, float dt);
 	void markFramebuffersResized();
 	void updateGUI();
-	void renderGUI(VkCommandBuffer commandBuffer);
+	void renderGUI(VkCommandBuffer commandBuffer, uint32_t framebufferIndex);
 	void renderGUI_DynamicRender(VkCommandBuffer commandBuffer, uint32_t imageIndex);
-
-	SwapChainSupportDetails querySwapChainSupport(VkPhysicalDevice device) const;
 
 	//Getters
 	VkInstance getInstance() const;
 	VkDevice getLogicalDevice() const;
-	VkPhysicalDevice getPhysicalDevice() const;
+	VkSurfaceKHR getSurface() const;
+	const PhysicalDeviceManager& getPhysicalDeviceManager() const;
 	const VkFormat* getSwapChainImageFormatRef() const;
 	VkFormat getDepthFormat() const;
 	VkSampleCountFlagBits getMSAA_Samples() const;
 	VkQueue getGraphicsQueue() const;
+	VkRenderPass getGUIRenderPass() const;
+	bool getUsingDynamicRendering() const;
 
 	VulkanManager() = default;
 	VulkanManager(const VulkanManager&) = default;
@@ -123,15 +105,10 @@ private:
 		const VkAllocationCallbacks* pAllocator);
 
 	//Physical device querying
-	bool pickPhysicalDevice();
-	bool deviceIsSuitable(VkPhysicalDevice device);
-	QueueFamiliesIndexStore findSuitableQueueFamilies(VkPhysicalDevice device) const;
-	bool supportsDeviceExtensions(VkPhysicalDevice device);
-	bool supportsDeviceFeatures(VkPhysicalDevice device);
-	VkFormat findSupportedFormat(const std::vector<VkFormat>& candidates, VkImageTiling tiling, VkFormatFeatureFlags features) const;
+	VkFormat findSupportedFormat(const std::vector<VkFormat>& candidates, VkImageTiling tiling, 
+		VkFormatFeatureFlags features) const;
 	VkFormat findDepthFormat();
 	bool hasStencilComponent(VkFormat format);
-	VkSampleCountFlagBits getMaxUsableSampleCount() const;
 
 	//Logical device
 	bool createLogicalDevice();
@@ -158,7 +135,9 @@ private:
 	bool createSyncObjects();
 
 	//Misc
-	void handlePipelineChanges(bool* needToReloadGUI_Flag);
+	void handlePipelineChanges(bool* needToReloadGUI_Flag, GLFWwindow* window);
+	void initGUI(GLFWwindow* window);
+	bool createGUIRenderPassData();
 
 
 	ModelViewProjectionUniformObject mMVP_UniformObject{};
@@ -166,6 +145,8 @@ private:
 	UniformDescriptorManager mUniformDescriptorManager{};
 
 	Mesh3D mHouseMesh{};
+
+	PhysicalDeviceManager mPhysicalDeviceManager;
 
 	VkDebugUtilsMessengerEXT mDebugMessanger{};
 
@@ -224,8 +205,11 @@ private:
 
 	std::vector<const char*> mValidationLayers = {};
 
+	std::vector<VkFramebuffer> mImGUIFramebuffers;
+	GUIHandler mGUIHandler;
+	VkRenderPass mImGUIRenderPass;
+
 	VkInstance mInstance = VK_NULL_HANDLE;
-	VkPhysicalDevice mPhysicalDevice = VK_NULL_HANDLE;
 	VkDevice mLogicalDevice = VK_NULL_HANDLE;
 
 	//Queue data
@@ -233,13 +217,12 @@ private:
 	VkQueue mComputeQueue = VK_NULL_HANDLE;
 	VkQueue mPresentQueue = VK_NULL_HANDLE;
 
-	VkExtent2D mSwapChainImageExtent{};
-
 	//Function pointers for additional feature functions
 	void(__stdcall* fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*) {};
 	void(__stdcall* fpCmdEndRenderingKHR)(VkCommandBuffer) {};
 	void(__stdcall* fpCmdPipelineBarrier2)(VkCommandBuffer, const VkDependencyInfo*) {};
 
+	VkExtent2D mSwapChainImageExtent{};
 	VkFormat mSwapChainImageFormat{};
 	VkFormat mDepthFormat{};
 
@@ -251,21 +234,19 @@ private:
 
 	DeltaTimeUniformObject mDtUniformObject{};
 
-	VkSampleCountFlagBits mMSAA_Samples = VK_SAMPLE_COUNT_1_BIT;
-
 	bool mRenderingParticles = true;
 	bool mFramebuffersResized = false;
 	bool mSwapScenesTriggered = false;
 	bool mSwitchingRenderMethod = false;
-	bool mUsingDynamicRenderingForGUI = true; //For ImGui display, to not imediately switch with the one for logic while still rendering
-	bool mUsingDynamicRendering = true;
+	bool mUsingDynamicRenderingForGUI = false; //For ImGui display, to not imediately switch with the one for logic while still rendering
+	bool mUsingDynamicRendering = false;
 
 	//Extra padding for x64 since x64 does not align to 16 but x86 does
 	#if defined(_WIN64) || defined(__x86_64__)
 		#if (defined(_DEBUG))
-		uint8_t padding[2]{};
+		uint8_t padding[14]{};
 		#else
-			uint8_t padding[2]{}; //Contributed by RenderGraph vector member
+			uint8_t padding[14]{}; //Contributed by RenderGraph vector member
 		#endif
 	#else
 		#if (defined(_DEBUG))
