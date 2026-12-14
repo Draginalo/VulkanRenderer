@@ -2,25 +2,39 @@
 
 #include <glfw/glfw3.h>
 #include <vulkan/vulkan.h>
+#include <vector>
 
 class VulkanManager;
 
 class GUIHandler {
 public:
-	void initImGUI(GLFWwindow* window, VulkanManager* vulkanManager);
-	void checkGUI_State(GLFWwindow* window, VulkanManager* vulkanManager);
+	void init(GLFWwindow* window, const VulkanManager* vulkanManager);
+	void initImGUI(GLFWwindow* window, const VulkanManager* vulkanManager);
+	void allocateGUIResources(const VulkanManager* vulkanManager);
+	bool createGUIRenderPassData(VkDevice logicalDevice, VkFormat colorFormat, VkExtent2D renderExtent,
+		const std::vector<VkImageView>& swapChainImageViews);
+	void reloadGUI(GLFWwindow* window, const VulkanManager* vulkanManager);
+	void shutDownGUI();
 	void cleanupGUI();
 
-	bool* getReloadGUI_Flag();
+	void renderGUI(VkCommandBuffer commandBuffer, uint32_t framebufferIndex, VkExtent2D renderExtent);
+	void renderGUI_DynamicRender(VkCommandBuffer commandBuffer, VkExtent2D renderExtent, VkImageView dtsImageView,
+		void(__stdcall* fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*),
+		void(__stdcall* fpCmdEndRenderingKHR)(VkCommandBuffer));
 private:
+	VkRenderPass mImGUIRenderPass;
 	VkDescriptorPool mImGuiDescriptorPool = VK_NULL_HANDLE;
+	std::vector<VkFramebuffer> mImGUIFramebuffers;
 	VkDevice mOwningDevice;
-	bool mNeedToReloadGUI = false;
-
+	
 	//Explicit padding for compiler warning
 	#if defined(_WIN64) || defined(__x86_64__)
-		uint8_t padding[7] = {};
+		uint8_t padding[8] = {};
 	#else
-		uint8_t padding[3] = {};
+		#if (defined(_DEBUG))
+			uint8_t padding[4]{};
+		#else
+			//uint8_t padding[14]{}; 
+		#endif
 	#endif
 };

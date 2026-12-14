@@ -20,10 +20,7 @@ struct ConfigurablePipelineValues {
 	VkBool32 depthWriteEnabled;
 	VkSampleCountFlagBits samples;
 
-	//Explicit padding for x64 since struct size is not divisable by 8 in x64
-	#if defined(_WIN64) || defined(__x86_64__)
-		uint8_t padding[4];
-	#endif
+	uint8_t padding[4];
 };
 
 class GraphicsPipeline : public Pipeline {
@@ -65,11 +62,11 @@ public:
 private:
 	VkRenderPass mRenderPass = VK_NULL_HANDLE;
 
-	VkImageView mDepthImageView = nullptr;
-	VkImage mDepthImage = nullptr;
+	VkImageView mDepthImageView = VK_NULL_HANDLE;
+	VkImage mDepthImage = VK_NULL_HANDLE;
 
-	VkImageView mMSAA_ImageView = nullptr;
-	VkImage mMSAA_Image = nullptr;
+	VkImageView mMSAA_ImageView = VK_NULL_HANDLE;
+	VkImage mMSAA_Image = VK_NULL_HANDLE;
 
 	std::vector<VkFramebuffer> mFramebuffers;
 

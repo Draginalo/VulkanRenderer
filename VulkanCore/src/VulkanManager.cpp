@@ -24,7 +24,7 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 	createCommandPool();
 	createCommandBuffers();
 	
-	initGUI(window);
+	mGUIHandler.init(window, this);
 
 	//Creates global color and depth attachments
 	createDepthResources();
@@ -259,18 +259,6 @@ bool VulkanManager::cleanupVulkan()
 		vkDestroySemaphore(mLogicalDevice, mRenderFinishedSemaphores[i], nullptr);
 	}
 
-	for (VkFramebuffer framebuffer : mImGUIFramebuffers)
-	{
-		vkDestroyFramebuffer(mLogicalDevice, framebuffer, nullptr);
-	}
-
-	mImGUIFramebuffers.clear();
-
-	if (mImGUIRenderPass != VK_NULL_HANDLE)
-	{
-		vkDestroyRenderPass(mLogicalDevice, mImGUIRenderPass, nullptr);
-	}
-
 	mGUIHandler.cleanupGUI();
 
 	vkDestroyCommandPool(mLogicalDevice, mCommandPool, nullptr);
@@ -408,11 +396,13 @@ bool VulkanManager::drawFrame(GLFWwindow* window, float dt)
 		}
 	}
 
+	updateGUI();
 
 	if (mUsingDynamicRendering)
 	{
 		//Renders ImGui
-		renderGUI_DynamicRender(mCommandBuffers[mCurrentFrame], imageIndex);
+		mGUIHandler.renderGUI_DynamicRender(mCommandBuffers[mCurrentFrame], mSwapChainImageExtent, mSwapChainImageViews[imageIndex], 
+			fpCmdBeginRenderingKHR, fpCmdEndRenderingKHR);
 
 		//Transitions swap chain image to the correct formats, accesses, and stages for presenting
 		transitionImageLayout(mCommandBuffers[mCurrentFrame], mSwapChainImages[imageIndex], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -422,7 +412,7 @@ bool VulkanManager::drawFrame(GLFWwindow* window, float dt)
 	}
 	else
 	{
-		renderGUI(mCommandBuffers[mCurrentFrame], imageIndex);
+		mGUIHandler.renderGUI(mCommandBuffers[mCurrentFrame], imageIndex, mSwapChainImageExtent);
 	}
 
 	if (vkEndCommandBuffer(mCommandBuffers[mCurrentFrame]) != VK_SUCCESS)
@@ -475,11 +465,9 @@ bool VulkanManager::drawFrame(GLFWwindow* window, float dt)
 		return false;
 	}
 
-	handlePipelineChanges(mGUIHandler.getReloadGUI_Flag(), window);
+	handlePipelineChanges(window);
 
 	mCurrentFrame = (mCurrentFrame + 1) % MAX_FRAMES_IN_FLIGHT;
-
-	mGUIHandler.checkGUI_State(window, this);
 
 	return true;
 }
@@ -770,11 +758,12 @@ VkInstance VulkanManager::getInstance() const { return mInstance; }
 VkDevice VulkanManager::getLogicalDevice() const { return mLogicalDevice; }
 VkSurfaceKHR VulkanManager::getSurface() const { return mSurface; }
 const PhysicalDeviceManager& VulkanManager::getPhysicalDeviceManager() const { return mPhysicalDeviceManager; }
-const VkFormat* VulkanManager::getSwapChainImageFormatRef() const { return &mSwapChainImageFormat; }
+VkFormat VulkanManager::getSwapChainImageFormat() const { return mSwapChainImageFormat; }
+const VkExtent2D VulkanManager::getSwapChainExtent() const { return mSwapChainImageExtent; }
+const std::vector<VkImageView>& VulkanManager::getSwapChainImageViews() const { return mSwapChainImageViews; }
 VkFormat VulkanManager::getDepthFormat() const { return mDepthFormat; }
 VkSampleCountFlagBits VulkanManager::getMSAA_Samples() const { return mPhysicalDeviceManager.getMsaaSampleCount(); }
 VkQueue VulkanManager::getGraphicsQueue() const { return mGraphicsQueue; }
-VkRenderPass VulkanManager::getGUIRenderPass() const { return mImGUIRenderPass; }
 bool VulkanManager::getUsingDynamicRendering() const { return mUsingDynamicRendering; }
 
 VkSurfaceFormatKHR VulkanManager::chooseSwapSurfaceFormat(const std::vector<VkSurfaceFormatKHR> availableFormats)
@@ -1039,7 +1028,7 @@ bool VulkanManager::createCommandBuffers()
 	return true;
 }
 
-void VulkanManager::handlePipelineChanges(bool* needToReloadGUI_Flag, GLFWwindow* window)
+void VulkanManager::handlePipelineChanges(GLFWwindow* window)
 {
 	//Waits for device to finish up before switching scene
 	vkDeviceWaitIdle(mLogicalDevice);
@@ -1109,75 +1098,12 @@ void VulkanManager::handlePipelineChanges(bool* needToReloadGUI_Flag, GLFWwindow
 
 		mGraphicsPipelineStorageList[1].createPipeline(mLogicalDevice, mSwapChainImageExtent, mSwapChainImageFormat, 
 			mDepthFormat, configValues, vertShader, fragShader, vertexInputInfo, mSwapChainImageViews, 
-			mUsingDynamicRendering);
-
-		mGUIHandler.cleanupGUI();
-		mGUIHandler.initImGUI(window, this);
+			mUsingDynamicRendering);	
 
 		mSwitchingRenderMethod = false;
 
-		if (needToReloadGUI_Flag != nullptr)
-		{
-			*needToReloadGUI_Flag = true;
-		}
+		mGUIHandler.reloadGUI(window, this);
 	}
-}
-
-void VulkanManager::initGUI(GLFWwindow* window)
-{
-	createGUIRenderPassData();
-	mGUIHandler.initImGUI(window, this);
-}
-
-bool VulkanManager::createGUIRenderPassData()
-{
-	VkAttachmentDescription colorAttachment{};
-	colorAttachment.format = mSwapChainImageFormat;
-	colorAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
-	colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-	colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-	colorAttachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-	colorAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-	colorAttachment.initialLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-	colorAttachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-
-	VkAttachmentReference colorAttachmentRef{};
-	colorAttachmentRef.attachment = 0;
-	colorAttachmentRef.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-	VkSubpassDescription subPassDescription{};
-	subPassDescription.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-	subPassDescription.colorAttachmentCount = 1;
-	subPassDescription.pColorAttachments = &colorAttachmentRef;
-
-	//Dependencies to only allow image transitions to happen after the image has been retreived
-	VkSubpassDependency subPassDepedency{};
-	subPassDepedency.srcSubpass = VK_SUBPASS_EXTERNAL;
-	subPassDepedency.dstSubpass = 0;
-	subPassDepedency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-	subPassDepedency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-	subPassDepedency.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-	subPassDepedency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-
-	std::array<VkAttachmentDescription, 1> attachmentDescriptions = { colorAttachment };
-	VkRenderPassCreateInfo renderPassCreateInfo{};
-	renderPassCreateInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-	renderPassCreateInfo.attachmentCount = static_cast<uint32_t>(attachmentDescriptions.size());
-	renderPassCreateInfo.pAttachments = attachmentDescriptions.data();
-	renderPassCreateInfo.subpassCount = 1;
-	renderPassCreateInfo.pSubpasses = &subPassDescription;
-	renderPassCreateInfo.dependencyCount = 1;
-	renderPassCreateInfo.pDependencies = &subPassDepedency;
-
-	if (vkCreateRenderPass(mLogicalDevice, &renderPassCreateInfo, nullptr, &mImGUIRenderPass) != VK_SUCCESS)
-	{
-		std::cout << "\nFailed to create render pass..." << std::endl;
-		return false;
-	}
-
-	std::array<VkImageView, 1> attachments = { VK_NULL_HANDLE };
-	return createFramebuffers(mLogicalDevice, mSwapChainImageViews, attachments.data(), (uint32_t)attachments.size(),
-		0, mSwapChainImageExtent, mImGUIFramebuffers, mImGUIRenderPass);
 }
 
 void VulkanManager::handleInjectPipelineMemoryBarriers(VkCommandBuffer commandBuffer, Pipeline* sourcePipeline)
@@ -1231,42 +1157,7 @@ bool VulkanManager::createSyncObjects()
 		}
 	}
 
-
-
 	return true;
-}
-
-void VulkanManager::renderGUI_DynamicRender(VkCommandBuffer commandBuffer, uint32_t imageIndex)
-{
-	updateGUI();
-
-	VkClearValue clearColor = { {{0.0f, 0.0f, 0.0f, 1.0f}} };
-	VkRenderingAttachmentInfoKHR colorAttachmentInfo{};
-	colorAttachmentInfo.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR;
-	colorAttachmentInfo.clearValue = clearColor;
-	colorAttachmentInfo.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-	colorAttachmentInfo.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-	colorAttachmentInfo.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-	colorAttachmentInfo.imageView = mSwapChainImageViews[imageIndex];
-
-	VkRenderingInfoKHR renderingInfo{};
-	renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO_KHR;
-	renderingInfo.colorAttachmentCount = 1;
-	renderingInfo.pColorAttachments = &colorAttachmentInfo;
-	renderingInfo.renderArea.offset = { 0, 0 };
-	renderingInfo.renderArea.extent = mSwapChainImageExtent;
-	renderingInfo.layerCount = 1;
-
-	fpCmdBeginRenderingKHR(commandBuffer, &renderingInfo);
-
-	ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), commandBuffer, VK_NULL_HANDLE);
-
-	fpCmdEndRenderingKHR(commandBuffer);
-}
-
-void VulkanManager::markFramebuffersResized()
-{
-	mFramebuffersResized = true;
 }
 
 void VulkanManager::updateGUI()
@@ -1299,26 +1190,11 @@ void VulkanManager::updateGUI()
 	}
 
 	ImGui::End();
-
-	ImGui::Render();
 }
 
-void VulkanManager::renderGUI(VkCommandBuffer commandBuffer, uint32_t framebufferIndex)
+void VulkanManager::markFramebuffersResized()
 {
-	updateGUI();
-
-	VkRenderPassBeginInfo renderPassBeginInfo{};
-	renderPassBeginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-	renderPassBeginInfo.renderPass = mImGUIRenderPass;
-	renderPassBeginInfo.framebuffer = mImGUIFramebuffers[framebufferIndex];
-	renderPassBeginInfo.renderArea.offset = { 0, 0 };
-	renderPassBeginInfo.renderArea.extent = mSwapChainImageExtent;
-
-	vkCmdBeginRenderPass(commandBuffer, &renderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
-
-	ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), commandBuffer);
-
-	vkCmdEndRenderPass(commandBuffer);
+	mFramebuffersResized = true;
 }
 
 bool QueueFamiliesData::hasAllNecessaryFamilies() const 

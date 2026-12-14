@@ -66,19 +66,18 @@ public:
 	bool drawFrame(GLFWwindow* window, float dt);
 	void markFramebuffersResized();
 	void updateGUI();
-	void renderGUI(VkCommandBuffer commandBuffer, uint32_t framebufferIndex);
-	void renderGUI_DynamicRender(VkCommandBuffer commandBuffer, uint32_t imageIndex);
 
 	//Getters
 	VkInstance getInstance() const;
 	VkDevice getLogicalDevice() const;
 	VkSurfaceKHR getSurface() const;
 	const PhysicalDeviceManager& getPhysicalDeviceManager() const;
-	const VkFormat* getSwapChainImageFormatRef() const;
+	VkFormat getSwapChainImageFormat() const;
+	const VkExtent2D getSwapChainExtent() const;
+	const std::vector<VkImageView>& VulkanManager::getSwapChainImageViews() const;
 	VkFormat getDepthFormat() const;
 	VkSampleCountFlagBits getMSAA_Samples() const;
 	VkQueue getGraphicsQueue() const;
-	VkRenderPass getGUIRenderPass() const;
 	bool getUsingDynamicRendering() const;
 
 	VulkanManager() = default;
@@ -135,10 +134,7 @@ private:
 	bool createSyncObjects();
 
 	//Misc
-	void handlePipelineChanges(bool* needToReloadGUI_Flag, GLFWwindow* window);
-	void initGUI(GLFWwindow* window);
-	bool createGUIRenderPassData();
-
+	void handlePipelineChanges(GLFWwindow* window);
 
 	ModelViewProjectionUniformObject mMVP_UniformObject{};
 
@@ -149,6 +145,8 @@ private:
 	PhysicalDeviceManager mPhysicalDeviceManager;
 
 	VkDebugUtilsMessengerEXT mDebugMessanger{};
+
+	GUIHandler mGUIHandler;
 
 	//Main depth attachment data
 	VkImage mDepthImage = VK_NULL_HANDLE;
@@ -205,10 +203,6 @@ private:
 
 	std::vector<const char*> mValidationLayers = {};
 
-	std::vector<VkFramebuffer> mImGUIFramebuffers;
-	GUIHandler mGUIHandler;
-	VkRenderPass mImGUIRenderPass;
-
 	VkInstance mInstance = VK_NULL_HANDLE;
 	VkDevice mLogicalDevice = VK_NULL_HANDLE;
 
@@ -246,11 +240,11 @@ private:
 		#if (defined(_DEBUG))
 		uint8_t padding[14]{};
 		#else
-			uint8_t padding[14]{}; //Contributed by RenderGraph vector member
+			uint8_t padding[6]{}; //Contributed by RenderGraph vector member
 		#endif
 	#else
 		#if (defined(_DEBUG))
-			uint8_t padding[2]{};
+			uint8_t padding[10]{};
 		#else
 			uint8_t padding[14]{}; //Contributed by RenderGraph and UniformDescriptorManager vector member
 		#endif
