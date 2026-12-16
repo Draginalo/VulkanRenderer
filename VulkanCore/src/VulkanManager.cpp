@@ -106,8 +106,8 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 	mGraphicsPipelineStorageList.push_back({});
 	GraphicsPipeline* scene1GraphicsPipeline = &mGraphicsPipelineStorageList[mGraphicsPipelineStorageList.size() - 1];
 
-	scene1GraphicsPipeline->loadPipelineDescriptorSetData(scene1BuffDescriptors, {});
-	scene1GraphicsPipeline->loadBaseMaterialDescriptorSetData({}, scene1Material_ImgDescriptors);
+	scene1GraphicsPipeline->loadPipelineDescriptorSetData(scene1BuffDescriptors, scene1Material_ImgDescriptors);
+	scene1GraphicsPipeline->loadBaseMaterialDescriptorSetData({}, {});
 
 	//Creates scene 2 graphics pipeline and saves it as a pointer to load and create it's data
 	mGraphicsPipelineStorageList.push_back({});
@@ -342,7 +342,7 @@ bool VulkanManager::drawFrame(GLFWwindow* window, float dt)
 		return false;
 	}
 
-	//Resets fence only if image has been aquired
+	//Resets fence for next frame
 	vkResetFences(mLogicalDevice, 1, &mWhileRenderingFences[mCurrentFrame]);
 	vkResetCommandBuffer(mCommandBuffers[mCurrentFrame], 0);
 
@@ -762,7 +762,6 @@ VkFormat VulkanManager::getSwapChainImageFormat() const { return mSwapChainImage
 const VkExtent2D VulkanManager::getSwapChainExtent() const { return mSwapChainImageExtent; }
 const std::vector<VkImageView>& VulkanManager::getSwapChainImageViews() const { return mSwapChainImageViews; }
 VkFormat VulkanManager::getDepthFormat() const { return mDepthFormat; }
-VkSampleCountFlagBits VulkanManager::getMSAA_Samples() const { return mPhysicalDeviceManager.getMsaaSampleCount(); }
 VkQueue VulkanManager::getGraphicsQueue() const { return mGraphicsQueue; }
 bool VulkanManager::getUsingDynamicRendering() const { return mUsingDynamicRendering; }
 
@@ -1166,8 +1165,6 @@ void VulkanManager::updateGUI()
 	ImGui_ImplGlfw_NewFrame();
 
 	ImGui::NewFrame();
-
-	ImGui::ShowDemoWindow();
 
 	ImGui::Begin("DEBUG");
 

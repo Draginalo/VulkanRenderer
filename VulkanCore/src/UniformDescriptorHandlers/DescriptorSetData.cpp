@@ -43,7 +43,7 @@ bool DescriptorSetData::createDescriptorSetLayout(VkDevice logicalDevice)
 	return true;
 }
 
-bool DescriptorSetData::createDescriptorSetData(VkDevice logicalDevice, VkDescriptorPool descriptorPool,
+bool DescriptorSetData::allocateDescriptorSetData(VkDevice logicalDevice, VkDescriptorPool descriptorPool,
 	BufferData* destUniformBuffers, BufferData* destStorageBuffers, uint32_t maxFramesInFlight)
 {
 	std::vector<VkDescriptorSetLayout> layouts(maxFramesInFlight, mDescriptorSetLayout);

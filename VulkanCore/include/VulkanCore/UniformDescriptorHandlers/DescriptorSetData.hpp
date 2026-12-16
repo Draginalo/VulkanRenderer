@@ -23,7 +23,7 @@ public:
 		std::vector<UniformImageDescriptor> uniformImageDescriptors);
 
 	bool createDescriptorSetLayout(VkDevice logicalDevice);
-	bool createDescriptorSetData(VkDevice logicalDevice, VkDescriptorPool descriptorPool, BufferData* destUniformBuffers, 
+	bool allocateDescriptorSetData(VkDevice logicalDevice, VkDescriptorPool descriptorPool, BufferData* destUniformBuffers, 
 		BufferData* destStorageBuffers, uint32_t maxFramesInFlight);
 
 	std::vector<VkDescriptorSetLayoutBinding> getLayoutBindings();

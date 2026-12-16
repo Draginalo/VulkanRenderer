@@ -76,7 +76,6 @@ public:
 	const VkExtent2D getSwapChainExtent() const;
 	const std::vector<VkImageView>& VulkanManager::getSwapChainImageViews() const;
 	VkFormat getDepthFormat() const;
-	VkSampleCountFlagBits getMSAA_Samples() const;
 	VkQueue getGraphicsQueue() const;
 	bool getUsingDynamicRendering() const;
 

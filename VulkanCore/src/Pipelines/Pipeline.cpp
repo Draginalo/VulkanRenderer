@@ -75,13 +75,13 @@ bool Pipeline::createBaseMaterialDescriptorSetData(VkDevice logicalDevice, VkDes
 	//Only creates the descriptor set data if there are descriptors to add
 	if (mBaseMaterial.materialDescriptorSetData.getTotalDescriptorsForMaterial() == 0) { return true; }
 
-	return mBaseMaterial.materialDescriptorSetData.createDescriptorSetData(logicalDevice, descriptorPool, destUniformBuffers,
+	return mBaseMaterial.materialDescriptorSetData.allocateDescriptorSetData(logicalDevice, descriptorPool, destUniformBuffers,
 		destStorageBuffers, maxFramesInFlight);
 }
 
 bool Pipeline::createPipelineDescriptorSetData(VkDevice logicalDevice, VkDescriptorPool descriptorPool, BufferData* destUniformBuffers, BufferData* destStorageBuffers, uint32_t maxFramesInFlight)
 {
-	return mPipelineDescriptorSetData.createDescriptorSetData(logicalDevice, descriptorPool, destUniformBuffers, destStorageBuffers,
+	return mPipelineDescriptorSetData.allocateDescriptorSetData(logicalDevice, descriptorPool, destUniformBuffers, destStorageBuffers,
 		maxFramesInFlight);
 }
 
@@ -126,7 +126,7 @@ void Pipeline::createPipelineMaterial(std::vector<UniformBufferDescriptor> unifo
 
 	mPipelineMaterials[newMatIndex].materialDescriptorSetData.loadDescriptors(uniformBufferDescriptors, uniformImageDescriptors);
 
-	mPipelineMaterials[newMatIndex].materialDescriptorSetData.createDescriptorSetData(logicalDevice, descriptorPool,
+	mPipelineMaterials[newMatIndex].materialDescriptorSetData.allocateDescriptorSetData(logicalDevice, descriptorPool,
 		destUniformBuffers, destStorageBuffers, maxFramesInFlight);
 }
 

@@ -33,7 +33,6 @@ void GUIHandler::initImGUI(GLFWwindow* window, const VulkanManager* vulkanManage
 	pipelineInfo.PipelineRenderingCreateInfo = { VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO };
 	pipelineInfo.PipelineRenderingCreateInfo.colorAttachmentCount = 1;
 	pipelineInfo.PipelineRenderingCreateInfo.pColorAttachmentFormats = &colorFormat;
-	pipelineInfo.PipelineRenderingCreateInfo.depthAttachmentFormat = vulkanManager->getDepthFormat();
 	pipelineInfo.Subpass = 0;
 
 	if (!vulkanManager->getUsingDynamicRendering())

@@ -86,6 +86,8 @@ void MeshGeneric::cleanupBuffers(VkDevice logicalDevice)
 	vkFreeMemory(logicalDevice, mIndeciesBufferMemory, nullptr);
 }
 
+//Noting that PVP could also be used for drawing (using descriptor sets to link vertex and index 
+// buffers to GPU shader stage like uniform buffers)
 void MeshGeneric::draw(VkCommandBuffer commandBuffer, uint32_t currFrame) const
 {
 	(void)currFrame;
