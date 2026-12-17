@@ -175,6 +175,9 @@ private:
 	SceneData mSelectedScene{};
 
 	GameObject mHouseGameObject{};
+	Material mHouseMat{};
+	Material mParticlesMat{};
+	Material mComputeParticlesMat{};
 
 	//Scene data for managing which scenes to render
 	std::vector<SceneData> mScenes{};
@@ -237,7 +240,7 @@ private:
 	//Extra padding for x64 since x64 does not align to 16 but x86 does
 	#if defined(_WIN64) || defined(__x86_64__)
 		#if (defined(_DEBUG))
-		uint8_t padding[14]{};
+		uint8_t padding[6]{};
 		#else
 			uint8_t padding[6]{}; //Contributed by RenderGraph vector member
 		#endif

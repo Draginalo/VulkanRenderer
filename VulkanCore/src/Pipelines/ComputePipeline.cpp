@@ -4,15 +4,21 @@ ComputePipeline::ComputePipeline() : Pipeline(true) {}
 
 bool ComputePipeline::creatPipeline(VkDevice logicalDevice, glm::uvec3 groupCount, glm::uvec3 groupCountDivisor)
 {
-	if (*mPipelineDescriptorSetData.getDescriptorSetLayout() == VK_NULL_HANDLE) 
+	if (!mPipelineDescriptorSets.empty() && mPipelineDescriptorSets[0]->getDescriptorSetLayout() == VK_NULL_HANDLE)
 	{
 		throw std::runtime_error("The pipeline descriptor set data must be added and initialized prior to creating the pipeline...");
 	}
 
+	std::vector<VkDescriptorSetLayout> layouts = {};
+	for (const DescriptorSetData* set : mPipelineDescriptorSets)
+	{
+		layouts.push_back(set->getDescriptorSetLayout());
+	}
+
 	VkPipelineLayoutCreateInfo layoutInfo{};
 	layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-	layoutInfo.setLayoutCount = 1;
-	layoutInfo.pSetLayouts = mPipelineDescriptorSetData.getDescriptorSetLayout();
+	layoutInfo.setLayoutCount = static_cast<uint32_t>(mPipelineDescriptorSets.size());
+	layoutInfo.pSetLayouts = layouts.data();
 
 	if (vkCreatePipelineLayout(logicalDevice, &layoutInfo, nullptr, &mPipelineLayout) != VK_SUCCESS)
 	{

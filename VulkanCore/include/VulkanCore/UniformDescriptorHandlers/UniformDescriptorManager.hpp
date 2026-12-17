@@ -30,17 +30,15 @@ struct DeltaTimeUniformObject {
 
 class UniformDescriptorManager {
 public:
-	bool createDescriptorPool(VkDevice logicalDevice, std::vector<Pipeline*> pipelines, uint32_t maxFramesInFlight);
+	bool createDescriptorPool(VkDevice logicalDevice, uint32_t maxFramesInFlight);
 
-	void createPipelineSpecificDescriptorSets(std::vector<Pipeline*> pipelines, VkDevice logicalDevice,
-		VkPhysicalDevice physicalDevice, uint32_t maxFramesInFlight);
-
-	void createMaterialSpecificDescriptorSets(std::vector<Material*> materials, VkDevice logicalDevice,
+	void addDescriptorSet(std::vector<UniformBufferDescriptor> uniformBufferDescriptors,
+		std::vector<UniformImageDescriptor> uniformImageDescriptors);
+	void createDescriptorSets(VkDevice logicalDevice,
 		VkPhysicalDevice physicalDevice, uint32_t maxFramesInFlight);
 
 	void updatePipelineSpecificUniformBuffer(Pipeline* pipeline, uint32_t currFrame);
 	void bindPipelineSpecificDescriptorSet(VkCommandBuffer commandBuffer, Pipeline* pipeline, uint32_t currFrame);
-	void bindMaterialSpecificDescriptorSet(VkCommandBuffer commandBuffer, const Material* material, uint32_t currFrame);
 
 	void bindSSBOs(VkCommandBuffer commandBuffer, uint32_t currFrame, uint32_t numParticles);
 	bool addDataToSSBOs(VkDevice logicalDevice, void* pData, const UniformBufferDescriptor* pDescriptorData);
@@ -48,6 +46,7 @@ public:
 	void cleanup(VkDevice logicalDevice);
 
 	std::vector<VkBuffer>* getPipelineDescriptorSSBO();
+	const DescriptorSetData* getDescriptorSetByIndex(uint32_t index) const;
 
 	//const DescriptorSetData* getPipelineSpecificDescriptorSet(Pipeline* pipeline)
 	//{ return mPipelineSpecificDescriptorSets[pipeline->getPipelineID()]; };
@@ -59,7 +58,7 @@ private:
 
 	VkDescriptorPool mDescriptorPool = VK_NULL_HANDLE;
 
-	std::vector<VkDescriptorSet> mGlobalDescriptorSets;
+	std::vector<DescriptorSetData> mGlobalDescriptorSets;
 
 	//Pipeline Descriptor Set Buffers
 	std::vector<VkBuffer> mPipelineUniformBuffers;

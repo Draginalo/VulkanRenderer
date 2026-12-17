@@ -19,6 +19,7 @@ struct BufferData {
 
 class DescriptorSetData {
 public:
+	DescriptorSetData() = default;
 	void loadDescriptors(std::vector<UniformBufferDescriptor> uniformBufferDescriptors,
 		std::vector<UniformImageDescriptor> uniformImageDescriptors);
 
@@ -27,13 +28,10 @@ public:
 		BufferData* destStorageBuffers, uint32_t maxFramesInFlight);
 
 	std::vector<VkDescriptorSetLayoutBinding> getLayoutBindings();
-	std::vector<VkWriteDescriptorSet> getWriteDescriptorSets(VkDescriptorSet destSet, BufferData* destUniformBuffers, 
+	std::vector<VkWriteDescriptorSet> getWriteDescsriptorSets(VkDescriptorSet destSet, BufferData* destUniformBuffers, 
 		BufferData* destStorageBuffers, uint32_t currFrame);
-	const std::vector<UniformBufferDescriptor>* getUniformBufferDescriptors() const;
-	const std::vector<UniformImageDescriptor>* getUniformImageDescriptors() const;
-
-	//Dev remove this 
-	std::vector<UniformBufferDescriptor>* getUniformBufferDescriptorsRef();
+	const std::vector<UniformBufferDescriptor>& getUniformBufferDescriptors() const;
+	const std::vector<UniformImageDescriptor>& getUniformImageDescriptors() const;
 
 	void updateBufferUniforms(void* destBuffer) const;
 
@@ -41,7 +39,7 @@ public:
 	VkDeviceSize getTotalStorageBufferSize() const;
 
 	const VkDescriptorSet* getDescriptorSet(uint32_t currFrame) const;
-	VkDescriptorSetLayout* getDescriptorSetLayout();
+	VkDescriptorSetLayout getDescriptorSetLayout() const;
 
 	uint32_t getTotalDescriptorsForMaterial() const;
 

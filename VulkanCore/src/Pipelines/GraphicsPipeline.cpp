@@ -8,7 +8,7 @@ bool GraphicsPipeline::createPipeline(VkDevice logicalDevice, VkExtent2D viewpor
 	const char* vertShaderFilepath, const char* fragShaderFilepath, VertexInputData vertexInputData, 
 	std::vector<VkImageView> swapChainImageViews, bool usingDynamicRendering)
 {
-	if (*mPipelineDescriptorSetData.getDescriptorSetLayout() == VK_NULL_HANDLE)
+	if (!mPipelineDescriptorSets.empty() && mPipelineDescriptorSets[0]->getDescriptorSetLayout() == VK_NULL_HANDLE)
 	{
 		throw std::runtime_error("The pipeline descriptor set data must be added and initialized prior to creating the pipeline...");
 	}
@@ -33,12 +33,10 @@ bool GraphicsPipeline::createPipeline(VkDevice logicalDevice, VkExtent2D viewpor
 	}
 
 	std::vector<VkDescriptorSetLayout> layouts = {};
-
-	VkDescriptorSetLayout* pipelineLayout = mPipelineDescriptorSetData.getDescriptorSetLayout();
-	VkDescriptorSetLayout* baseMatLayout = mBaseMaterial.materialDescriptorSetData.getDescriptorSetLayout();
-
-	if (*pipelineLayout != VK_NULL_HANDLE) { layouts.push_back(*pipelineLayout); }
-	if (*baseMatLayout != VK_NULL_HANDLE) { layouts.push_back(*baseMatLayout); }
+	for (const DescriptorSetData* set : mPipelineDescriptorSets)
+	{
+		layouts.push_back(set->getDescriptorSetLayout());
+	}
 
 	VkPipelineLayoutCreateInfo pipelineLayoutCreateInfo{};
 	pipelineLayoutCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;

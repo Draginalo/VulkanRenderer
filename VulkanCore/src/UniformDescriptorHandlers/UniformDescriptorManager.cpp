@@ -1,20 +1,28 @@
 #include "VulkanCore/UniformDescriptorHandlers/UniformDescriptorManager.hpp"
 #include "VulkanCore/Helpers/BufferHelpers.hpp"
 
-void UniformDescriptorManager::createPipelineSpecificDescriptorSets(std::vector<Pipeline*> pipelines, VkDevice logicalDevice,
-	VkPhysicalDevice physicalDevice, uint32_t maxFramesInFlight)
+void UniformDescriptorManager::addDescriptorSet(std::vector<UniformBufferDescriptor> uniformBufferDescriptors,
+	std::vector<UniformImageDescriptor> uniformImageDescriptors)
+{	
+	mGlobalDescriptorSets.push_back({});
+
+	DescriptorSetData& newSet = mGlobalDescriptorSets.back();
+	newSet.loadDescriptors(uniformBufferDescriptors, uniformImageDescriptors);
+}
+
+void UniformDescriptorManager::createDescriptorSets(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, 
+	uint32_t maxFramesInFlight)
 {
-	size_t numSets = pipelines.size();
+	size_t numSets = mGlobalDescriptorSets.size();
 	VkDeviceSize totalUniformBuffersSize = 0;
 	VkDeviceSize totalStorageBuffersSize = 0;
 
 	for (size_t i = 0; i < numSets; i++)
 	{
-		pipelines[i]->createPipelineDescriptorSetLayout(logicalDevice);
-		pipelines[i]->createBaseMaterialDescriptorSetLayout(logicalDevice);
+		mGlobalDescriptorSets[i].createDescriptorSetLayout(logicalDevice);
 
-		totalUniformBuffersSize += pipelines[i]->getPipelineDescriptorSetData()->getTotalUniformBufferSize();
-		totalStorageBuffersSize += pipelines[i]->getPipelineDescriptorSetData()->getTotalStorageBufferSize();
+		totalUniformBuffersSize += mGlobalDescriptorSets[i].getTotalUniformBufferSize();
+		totalStorageBuffersSize += mGlobalDescriptorSets[i].getTotalStorageBufferSize();
 	}
 
 	createUniformBuffers(logicalDevice, physicalDevice, totalUniformBuffersSize, maxFramesInFlight);
@@ -28,25 +36,12 @@ void UniformDescriptorManager::createPipelineSpecificDescriptorSets(std::vector<
 
 	for (size_t i = 0; i < numSets; i++)
 	{
-		pipelines[i]->createPipelineDescriptorSetData(logicalDevice, mDescriptorPool, &uniformBufferData, &storageBufferData, 
-			maxFramesInFlight);
-		pipelines[i]->createBaseMaterialDescriptorSetData(logicalDevice, mDescriptorPool, &uniformBufferData, &storageBufferData,
+		mGlobalDescriptorSets[i].allocateDescriptorSetData(logicalDevice, mDescriptorPool, &uniformBufferData, &storageBufferData, 
 			maxFramesInFlight);
 	}
 }
 
-void UniformDescriptorManager::createMaterialSpecificDescriptorSets(std::vector<Material*> materials, VkDevice logicalDevice, 
-	VkPhysicalDevice physicalDevice, uint32_t maxFramesInFlight)
-{
-	(void)materials;
-	(void)logicalDevice;
-	(void)physicalDevice;
-	(void)maxFramesInFlight;
-
-	//TODO: IMPLIMENT
-}
-
-bool UniformDescriptorManager::createDescriptorPool(VkDevice logicalDevice, std::vector<Pipeline*> pipelines, uint32_t maxFramesInFlight)
+bool UniformDescriptorManager::createDescriptorPool(VkDevice logicalDevice, uint32_t maxFramesInFlight)
 {
 	std::vector<VkDescriptorPoolSize> poolSizes{};
 
@@ -54,12 +49,12 @@ bool UniformDescriptorManager::createDescriptorPool(VkDevice logicalDevice, std:
 
 	uint32_t maxSets = 0;
 
-	for (const Pipeline* pipeline : pipelines)
+	for (const DescriptorSetData& set : mGlobalDescriptorSets)
 	{
 		//Accounts for each descriptor set per per pipeline
 		maxSets++;
 
-		for (const UniformBufferDescriptor& buffDescriptor : *pipeline->getPipelineDescriptorSetData()->getUniformBufferDescriptors())
+		for (const UniformBufferDescriptor& buffDescriptor : set.getUniformBufferDescriptors())
 		{
 			if (bufferTypeCountTracker.find(buffDescriptor.getUniformType()) == bufferTypeCountTracker.end())
 			{
@@ -70,7 +65,7 @@ bool UniformDescriptorManager::createDescriptorPool(VkDevice logicalDevice, std:
 			}
 		}
 
-		for (const UniformImageDescriptor& imageDescriptor : *pipeline->getPipelineDescriptorSetData()->getUniformImageDescriptors())
+		for (const UniformImageDescriptor& imageDescriptor : set.getUniformImageDescriptors())
 		{
 			if (bufferTypeCountTracker.find(imageDescriptor.getUniformType()) == bufferTypeCountTracker.end())
 			{
@@ -80,33 +75,6 @@ bool UniformDescriptorManager::createDescriptorPool(VkDevice logicalDevice, std:
 				bufferTypeCountTracker[imageDescriptor.getUniformType()]++;
 			}
 		}
-
-		for (const UniformBufferDescriptor& buffDescriptor : 
-			*pipeline->getBaseMaterial()->materialDescriptorSetData.getUniformBufferDescriptors())
-		{
-			if (bufferTypeCountTracker.find(buffDescriptor.getUniformType()) == bufferTypeCountTracker.end())
-			{
-				bufferTypeCountTracker[buffDescriptor.getUniformType()] = 1;
-			}
-			else {
-				bufferTypeCountTracker[buffDescriptor.getUniformType()]++;
-			}
-		}
-
-		for (const UniformImageDescriptor& imageDescriptor : 
-			*pipeline->getBaseMaterial()->materialDescriptorSetData.getUniformImageDescriptors())
-		{
-			if (bufferTypeCountTracker.find(imageDescriptor.getUniformType()) == bufferTypeCountTracker.end())
-			{
-				bufferTypeCountTracker[imageDescriptor.getUniformType()] = 1;
-			}
-			else {
-				bufferTypeCountTracker[imageDescriptor.getUniformType()]++;
-			}
-		}
-
-		//Accounts for all materials of a pipeline (including the base material set with the + 1)
-		maxSets += static_cast<uint32_t>(pipeline->getPipelineMaterials()->size() + 1);
 	}
 
 	for (std::pair<VkDescriptorType, uint32_t> descriptorCount : bufferTypeCountTracker)
@@ -172,29 +140,24 @@ bool UniformDescriptorManager::createSSBOs(VkDevice logicalDevice, VkPhysicalDev
 
 void UniformDescriptorManager::updatePipelineSpecificUniformBuffer(Pipeline* pipeline, uint32_t currFrame)
 {
-	pipeline->getPipelineDescriptorSetData()->updateBufferUniforms(mPipelineUniformBuffersMapped[currFrame]);
+	for (const DescriptorSetData* set : pipeline->getPipelineDescriptorSetsData())
+	{
+		set->updateBufferUniforms(mPipelineUniformBuffersMapped[currFrame]);
+	}
 }
 
+//TODO: Refactor to allow for more efficient binding and updating of uniforms (based on frequency)
 void UniformDescriptorManager::bindPipelineSpecificDescriptorSet(VkCommandBuffer commandBuffer, Pipeline* pipeline, 
 	uint32_t currFrame)
 {
 	VkPipelineBindPoint bindPoint = pipeline->getIsComputePipeline() ? 
 		VK_PIPELINE_BIND_POINT_COMPUTE : VK_PIPELINE_BIND_POINT_GRAPHICS;
 
-	vkCmdBindDescriptorSets(commandBuffer, bindPoint, pipeline->getPipelineLayout(), 0, 1,
-		pipeline->getPipelineDescriptorSetData()->getDescriptorSet(currFrame), 0, nullptr);
-}
-
-void UniformDescriptorManager::bindMaterialSpecificDescriptorSet(VkCommandBuffer commandBuffer, const Material* material, uint32_t currFrame)
-{
-	//Doesn't bind anything if there are no descriptors for material
-	if (material == nullptr || material->materialDescriptorSetData.getTotalDescriptorsForMaterial() == 0) { return; }
-
-	VkPipelineBindPoint bindPoint = material->pipelineForMaterial->getIsComputePipeline() ?
-		VK_PIPELINE_BIND_POINT_COMPUTE : VK_PIPELINE_BIND_POINT_GRAPHICS;
-
-	vkCmdBindDescriptorSets(commandBuffer, bindPoint, material->pipelineForMaterial->getPipelineLayout(), 1, 1,
-		material->materialDescriptorSetData.getDescriptorSet(currFrame), 0, nullptr);
+	for (const DescriptorSetData* set : pipeline->getPipelineDescriptorSetsData())
+	{
+		vkCmdBindDescriptorSets(commandBuffer, bindPoint, pipeline->getPipelineLayout(), 0, 1,
+			set->getDescriptorSet(currFrame), 0, nullptr);
+	}
 }
 
 void UniformDescriptorManager::bindSSBOs(VkCommandBuffer commandBuffer, uint32_t currFrame, uint32_t numParticles)
@@ -243,7 +206,13 @@ void UniformDescriptorManager::cleanup(VkDevice logicalDevice)
 		vkFreeMemory(logicalDevice, mPipelineDescriptorSSBOsMemory[i], nullptr);
 	}
 
+	for (DescriptorSetData set : mGlobalDescriptorSets)
+	{
+		set.cleanup(logicalDevice);
+	}
+
 	vkDestroyDescriptorPool(logicalDevice, mDescriptorPool, nullptr);
 }
 
 std::vector<VkBuffer>* UniformDescriptorManager::getPipelineDescriptorSSBO() { return &mPipelineDescriptorSSBOs; }
+const DescriptorSetData* UniformDescriptorManager::getDescriptorSetByIndex(uint32_t index) const { return &mGlobalDescriptorSets[index]; }

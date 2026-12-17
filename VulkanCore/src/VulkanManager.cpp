@@ -102,24 +102,24 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, sizeof(Particle2D) * PARTICLE_COUNT);
 	scene2BuffComputeDescriptors.push_back(currParticleDescriptor);
 
+	//TODO: Need to fix issue where pipeline references to desciptor sets become dangling references if a 
+	// descriptor set is added (all descriptor sets need to be added before references are to be set)
+	mUniformDescriptorManager.addDescriptorSet(scene1BuffDescriptors, scene1Material_ImgDescriptors);
+	mUniformDescriptorManager.addDescriptorSet(scene2BuffComputeDescriptors, {});
+
 	//Creates scene 1 graphics pipeline and saves it as a pointer to load and create it's data
 	mGraphicsPipelineStorageList.push_back({});
 	GraphicsPipeline* scene1GraphicsPipeline = &mGraphicsPipelineStorageList[mGraphicsPipelineStorageList.size() - 1];
 
-	scene1GraphicsPipeline->loadPipelineDescriptorSetData(scene1BuffDescriptors, scene1Material_ImgDescriptors);
-	scene1GraphicsPipeline->loadBaseMaterialDescriptorSetData({}, {});
+	scene1GraphicsPipeline->setPipelineDescriptorSets({ mUniformDescriptorManager.getDescriptorSetByIndex(0) });
 
 	//Creates scene 2 graphics pipeline and saves it as a pointer to load and create it's data
 	mGraphicsPipelineStorageList.push_back({});
-	GraphicsPipeline* scene1GraphicsPipeline2 = &mGraphicsPipelineStorageList[mGraphicsPipelineStorageList.size() - 1];
-
-	scene1GraphicsPipeline2->loadPipelineDescriptorSetData({}, {});
-	scene1GraphicsPipeline2->loadBaseMaterialDescriptorSetData({}, {});
 
 	//Creates scene 1 compute pipeline and saves it as a pointer to load and create it's data
 	mComputePipelineStorageList.push_back({});
 	ComputePipeline* scene2ComputePipeline = &mComputePipelineStorageList[mComputePipelineStorageList.size() - 1];
-	scene2ComputePipeline->loadPipelineDescriptorSetData(scene2BuffComputeDescriptors, {});
+	scene2ComputePipeline->setPipelineDescriptorSets({ mUniformDescriptorManager.getDescriptorSetByIndex(1) });
 
 	//Adds all the created scenes to a vector of all the scenes to be created
 	std::vector<Pipeline*> allPipelines;
@@ -134,11 +134,8 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 	}
 
 	//Creates the descriptor pool and descriptor sets for all the pipelines to be created
-	mUniformDescriptorManager.createDescriptorPool(mLogicalDevice, allPipelines, MAX_FRAMES_IN_FLIGHT);
-	mUniformDescriptorManager.createPipelineSpecificDescriptorSets(allPipelines, 
-		mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), MAX_FRAMES_IN_FLIGHT);
-	//mGraphicsPipeline.createPipelineMaterial()
-
+	mUniformDescriptorManager.createDescriptorPool(mLogicalDevice, MAX_FRAMES_IN_FLIGHT);
+	mUniformDescriptorManager.createDescriptorSets(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), MAX_FRAMES_IN_FLIGHT);
 
 	//Defiens config values for scene 1 graphics pipeline creation, including shaders and the vertex input data for the vertex shader
 	ConfigurablePipelineValues configValues{};
@@ -192,22 +189,25 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 	mGraphicsPipelineStorageList[1].setDependencyInfo(depInfo);
 
 
-	mHouseGameObject = GameObject(mGraphicsPipelineStorageList[0].getBaseMaterial(), &mHouseMesh);
+	mHouseMat = { &mGraphicsPipelineStorageList[0] };
+	mParticlesMat = { &mGraphicsPipelineStorageList[1] };
+	mComputeParticlesMat = { &mComputePipelineStorageList[0] };
+	mHouseGameObject = GameObject(&mHouseMat, &mHouseMesh);
 
 
 	//Configure drawable data for scenes
 	std::vector<DrawableData> scene1DrawablesData = 
 	{
 		//Adds game object as a drawable to render
-		{ mHouseGameObject.getMesh(), mHouseGameObject.getMaterial()->pipelineForMaterial, mHouseGameObject.getMaterial()},
+		{ mHouseGameObject.getMesh(), mHouseGameObject.getMaterial()},
 	};
 
 	std::vector<DrawableData> scene2DrawablesData =
 	{
 		//Compute pass for computing particles, followed by graphics pass for rendering particles (ordered when building render tree
 		// from established dependency on graphics pass depending on compute pass)
-		{ nullptr, &mComputePipelineStorageList[0], nullptr},
-		{ &mParticleDrawer, &mGraphicsPipelineStorageList[1], mGraphicsPipelineStorageList[1].getBaseMaterial()},
+		{ nullptr, &mComputeParticlesMat},
+		{ &mParticleDrawer, &mParticlesMat},
 	};
 
 	mScenes.push_back({ "Render Model",scene1DrawablesData,  MODEL, true });
@@ -236,7 +236,7 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 	}
 
 	mUniformDescriptorManager.addDataToSSBOs(mLogicalDevice, particles.data(),
-		mComputePipelineStorageList[0].getPipelineBufferDescriptor(2));
+		mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 2));
 
 	return true;
 }
@@ -374,25 +374,13 @@ bool VulkanManager::drawFrame(GLFWwindow* window, float dt)
 		// compute pipeline)
 		handleInjectPipelineMemoryBarriers(mCommandBuffers[mCurrentFrame], pipelineToRender);
 
-		//Loops through all active materials being used by game objects in active scene
-		for (std::pair<const Material*, std::vector<const Drawable*>> materialsToRender :
+		//Executes all drawable/executables (mesh rendering or compute dispatches) by material (or by pipeline for compute)
+		for (const Drawable* currDrawable :
 			mActiveRenderGraph.getRenderTree()[pipelineToRender])
 		{
-			const Material* material = materialsToRender.first == nullptr ? pipelineToRender->getBaseMaterial() :
-				materialsToRender.first;
-
-			//Binds material specific descriptor sets for all materials that inherit from a core pipeline (binds nothing
-			// if no descriptos are defined for the pipelines material, often the case for compute pipelines)
-			mUniformDescriptorManager.bindMaterialSpecificDescriptorSet(mCommandBuffers[mCurrentFrame], material, 
-				mCurrentFrame);
-
-			//Executes all drawable/executables (mesh rendering or compute dispatches) by material (or by pipeline for compute)
-			for (const Drawable* currDrawable : materialsToRender.second)
-			{
-				pipelineToRender->recordPipelineCommands(mCommandBuffers[mCurrentFrame], currDrawable,
-					mSwapChainImages[imageIndex], mSwapChainImageViews[imageIndex], imageIndex, mCurrentFrame, fpCmdBeginRenderingKHR,
-					fpCmdEndRenderingKHR);
-			}
+			pipelineToRender->recordPipelineCommands(mCommandBuffers[mCurrentFrame], currDrawable,
+				mSwapChainImages[imageIndex], mSwapChainImageViews[imageIndex], imageIndex, mCurrentFrame, fpCmdBeginRenderingKHR,
+				fpCmdEndRenderingKHR);
 		}
 	}
 

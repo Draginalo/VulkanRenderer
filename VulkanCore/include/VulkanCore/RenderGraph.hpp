@@ -7,8 +7,7 @@
 
 struct DrawableData {
 	const Drawable* drawable;
-	Pipeline* pipelineToDrawWith;
-	const Material* materialToDrawWith = nullptr;
+	const Material* materialToDrawWith;
 };
 
 class RenderGraph {
@@ -22,9 +21,9 @@ public:
 	void handleRegisterPipelineDependencyData(Pipeline* pipeline);
 
 	std::vector<Pipeline*>* getOrderedActivePipelines();
-	std::unordered_map<Pipeline*, std::unordered_map<const Material*, std::vector<const Drawable*>>>&
+	std::unordered_map<Pipeline*, std::vector<const Drawable*>>&
 		getRenderTree();
 private:
 	std::vector<Pipeline*> mActivePipelines_Ordered;
-	std::unordered_map<Pipeline*, std::unordered_map<const Material*, std::vector<const Drawable*>>> mRenderTree;
+	std::unordered_map<Pipeline*, std::vector<const Drawable*>> mRenderTree;
 };

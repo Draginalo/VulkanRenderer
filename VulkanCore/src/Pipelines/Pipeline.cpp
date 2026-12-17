@@ -44,118 +44,23 @@ VkShaderModule Pipeline::createShaderModule(VkDevice logicalDevice, const std::v
 	return shaderModule;
 }
 
-void Pipeline::loadPipelineDescriptorSetData(std::vector<UniformBufferDescriptor> uniformBufferDescriptors, 
-	std::vector<UniformImageDescriptor> uniformImageDescriptors)
+void Pipeline::setPipelineDescriptorSets(std::vector<const DescriptorSetData*> sets)
 {
-	mPipelineDescriptorSetData.loadDescriptors(uniformBufferDescriptors, uniformImageDescriptors);
-}
-
-void Pipeline::loadBaseMaterialDescriptorSetData(std::vector<UniformBufferDescriptor> uniformBufferDescriptors, 
-	std::vector<UniformImageDescriptor> uniformImageDescriptors)
-{
-	mBaseMaterial.materialDescriptorSetData.loadDescriptors(uniformBufferDescriptors, uniformImageDescriptors);
-}
-
-void Pipeline::createPipelineDescriptorSetLayout(VkDevice logicalDevice)
-{ mPipelineDescriptorSetData.createDescriptorSetLayout(logicalDevice); }
-
-void Pipeline::createBaseMaterialDescriptorSetLayout(VkDevice logicalDevice)
-{
-	//Only creates the descriptor set data if there are descriptors to add
-	if (mBaseMaterial.materialDescriptorSetData.getTotalDescriptorsForMaterial() != 0)
-	{
-		mBaseMaterial.materialDescriptorSetData.createDescriptorSetLayout(logicalDevice);
-	}
-}
-
-bool Pipeline::createBaseMaterialDescriptorSetData(VkDevice logicalDevice, VkDescriptorPool descriptorPool, BufferData* destUniformBuffers, BufferData* destStorageBuffers, uint32_t maxFramesInFlight)
-{
-	mBaseMaterial.pipelineForMaterial = this;
-
-	//Only creates the descriptor set data if there are descriptors to add
-	if (mBaseMaterial.materialDescriptorSetData.getTotalDescriptorsForMaterial() == 0) { return true; }
-
-	return mBaseMaterial.materialDescriptorSetData.allocateDescriptorSetData(logicalDevice, descriptorPool, destUniformBuffers,
-		destStorageBuffers, maxFramesInFlight);
-}
-
-bool Pipeline::createPipelineDescriptorSetData(VkDevice logicalDevice, VkDescriptorPool descriptorPool, BufferData* destUniformBuffers, BufferData* destStorageBuffers, uint32_t maxFramesInFlight)
-{
-	return mPipelineDescriptorSetData.allocateDescriptorSetData(logicalDevice, descriptorPool, destUniformBuffers, destStorageBuffers,
-		maxFramesInFlight);
-}
-
-void Pipeline::createPipelineMaterial(std::vector<UniformBufferDescriptor> uniformBufferDescriptors,
-	std::vector<UniformImageDescriptor> uniformImageDescriptors, VkDevice logicalDevice, VkDescriptorPool descriptorPool,
-	BufferData* destUniformBuffers, BufferData* destStorageBuffers, uint32_t maxFramesInFlight)
-{
-	for (const UniformBufferDescriptor& baseBufferDescriptor : (*mBaseMaterial.materialDescriptorSetData.getUniformBufferDescriptors()))
-	{
-        std::vector<int> t;
-		if (std::find(uniformBufferDescriptors.begin(), uniformBufferDescriptors.end(), baseBufferDescriptor) ==
-                uniformBufferDescriptors.end())
-		{
-			throw std::runtime_error("New material does not follow base material buffer descriptor types");
-		}
-	}
-
-	if (mBaseMaterial.materialDescriptorSetData.getUniformBufferDescriptors()->size() != uniformBufferDescriptors.size())
-	{
-		throw std::runtime_error("New material contains duplicate buffer descriptors");
-	}
-
-	for (const UniformImageDescriptor& baseImageDescriptor : (*mBaseMaterial.materialDescriptorSetData.getUniformImageDescriptors()))
-	{
-		if (std::find(uniformImageDescriptors.begin(), uniformImageDescriptors.end(), baseImageDescriptor) ==
-			uniformImageDescriptors.end())
-		{
-			throw std::runtime_error("New material does not follow base material image descriptor types");
-		}
-	}
-
-	if (mBaseMaterial.materialDescriptorSetData.getUniformImageDescriptors()->size() != uniformImageDescriptors.size())
-	{
-		throw std::runtime_error("New material contains duplicate buffer descriptors");
-	}
-
-	size_t newMatIndex = mPipelineMaterials.size();
-	Material newMat{};
-	newMat.pipelineForMaterial = this;
-
-	mPipelineMaterials.push_back(newMat);
-
-	mPipelineMaterials[newMatIndex].materialDescriptorSetData.loadDescriptors(uniformBufferDescriptors, uniformImageDescriptors);
-
-	mPipelineMaterials[newMatIndex].materialDescriptorSetData.allocateDescriptorSetData(logicalDevice, descriptorPool,
-		destUniformBuffers, destStorageBuffers, maxFramesInFlight);
+	mPipelineDescriptorSets = sets;
 }
 
 void Pipeline::cleanupPipeline(VkDevice logicalDevice)
 {
 	vkDestroyPipeline(logicalDevice, mPipeline, nullptr);
 	vkDestroyPipelineLayout(logicalDevice, mPipelineLayout, nullptr);
-	mPipelineDescriptorSetData.cleanup(logicalDevice);
-
-	mBaseMaterial.materialDescriptorSetData.cleanup(logicalDevice);
-
-	for (const Material& material : mPipelineMaterials)
-	{
-		material.materialDescriptorSetData.cleanup(logicalDevice);
-	}
-
-	mPipelineMaterials.clear();
 }
 
 //Inline one liners
 VkPipeline Pipeline::getPipeline() const { return mPipeline; }
 VkPipelineLayout Pipeline::getPipelineLayout() const { return mPipelineLayout; }
-const std::vector<Material>* Pipeline::getPipelineMaterials() const { return &mPipelineMaterials; }
-const Material* Pipeline::getBaseMaterial() const { return &mBaseMaterial; }
-const DescriptorSetData* Pipeline::getPipelineDescriptorSetData() const { return &mPipelineDescriptorSetData; }
-const UniformBufferDescriptor* Pipeline::getPipelineBufferDescriptor(uint32_t index) const
-{ return &(*mPipelineDescriptorSetData.getUniformBufferDescriptors())[index]; }
-UniformBufferDescriptor* Pipeline::getPipelineBufferDescriptorRef(uint32_t index)
-{ return &(*mPipelineDescriptorSetData.getUniformBufferDescriptorsRef())[index]; }
+const std::vector<const DescriptorSetData*>& Pipeline::getPipelineDescriptorSetsData() const { return mPipelineDescriptorSets; }
+const UniformBufferDescriptor* Pipeline::getPipelineBufferDescriptor(uint32_t setIndex, uint32_t bufferIndex) const
+{ return &(mPipelineDescriptorSets[setIndex]->getUniformBufferDescriptors())[bufferIndex]; }
 uint32_t Pipeline::getPipelineID() const { return mPipelineID; }
 bool Pipeline::getIsComputePipeline() const { return mIsComputePipeline; }
 void Pipeline::setDependencyInfo(PipelineDependencyInfo dependencyInfo) { mDependencyInfo = dependencyInfo; }

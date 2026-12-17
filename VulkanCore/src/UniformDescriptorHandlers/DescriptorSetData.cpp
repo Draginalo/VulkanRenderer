@@ -72,7 +72,7 @@ bool DescriptorSetData::allocateDescriptorSetData(VkDevice logicalDevice, VkDesc
 		destStorageBuffers->currentlyAllocatedSize = destStorageAllocSize;
 
 		std::vector<VkWriteDescriptorSet> descriptorWrites =
-			getWriteDescriptorSets(mDescriptorSets[i], destUniformBuffers, destStorageBuffers, i);
+			getWriteDescsriptorSets(mDescriptorSets[i], destUniformBuffers, destStorageBuffers, i);
 
 		//TODO: Update this to call update descriptor sets for all descriptor sets (the writes are returned from this function)
 		vkUpdateDescriptorSets(logicalDevice, static_cast<uint32_t>(descriptorWrites.size()), descriptorWrites.data(), 0, nullptr);
@@ -104,7 +104,7 @@ std::vector<VkDescriptorSetLayoutBinding> DescriptorSetData::getLayoutBindings()
 	return layoutBindings;
 }
 
-std::vector<VkWriteDescriptorSet> DescriptorSetData::getWriteDescriptorSets(VkDescriptorSet destSet, BufferData* destUniformBuffers,
+std::vector<VkWriteDescriptorSet> DescriptorSetData::getWriteDescsriptorSets(VkDescriptorSet destSet, BufferData* destUniformBuffers,
 	BufferData* destStorageBuffers, uint32_t currFrame)
 {
 	size_t numPipelineUniformBuffers = mUniformBufferDescriptors.size();
@@ -167,15 +167,13 @@ void DescriptorSetData::updateBufferUniforms(void* destBuffer) const
 }
 
 //Inline one liners
-const std::vector<UniformBufferDescriptor>* DescriptorSetData::getUniformBufferDescriptors() const 
-{ return &mUniformBufferDescriptors; }
-const std::vector<UniformImageDescriptor>* DescriptorSetData::getUniformImageDescriptors() const 
-{ return &mUniformImageDescriptors; }
-std::vector<UniformBufferDescriptor>* DescriptorSetData::getUniformBufferDescriptorsRef() 
-{ return &mUniformBufferDescriptors; }
+const std::vector<UniformBufferDescriptor>& DescriptorSetData::getUniformBufferDescriptors() const 
+{ return mUniformBufferDescriptors; }
+const std::vector<UniformImageDescriptor>& DescriptorSetData::getUniformImageDescriptors() const 
+{ return mUniformImageDescriptors; }
 VkDeviceSize DescriptorSetData::getTotalUniformBufferSize() const { return mTotalUniformBufferSize; }
 VkDeviceSize DescriptorSetData::getTotalStorageBufferSize() const { return mTotalStorageBufferSize; }
 const VkDescriptorSet* DescriptorSetData::getDescriptorSet(uint32_t currFrame) const { return &mDescriptorSets[currFrame]; }
-VkDescriptorSetLayout* DescriptorSetData::getDescriptorSetLayout() { return &mDescriptorSetLayout; }
+VkDescriptorSetLayout DescriptorSetData::getDescriptorSetLayout() const { return mDescriptorSetLayout; }
 uint32_t DescriptorSetData::getTotalDescriptorsForMaterial() const { return mTotalDescriptorsForMaterial; }
 void DescriptorSetData::cleanup(VkDevice logicalDevice) const { vkDestroyDescriptorSetLayout(logicalDevice, mDescriptorSetLayout, nullptr); }

@@ -34,59 +34,40 @@ void RenderGraph::handleAddPipelineToOrderedList(Pipeline* pipelineToAdd)
 
 void RenderGraph::addDrawableToRenderTree(DrawableData drawableDataToAdd)
 {
-	if (mRenderTree.find(drawableDataToAdd.pipelineToDrawWith) == mRenderTree.end())
+	if (mRenderTree.find(drawableDataToAdd.materialToDrawWith->pipelineForMaterial) == mRenderTree.end())
 	{
-		mRenderTree[drawableDataToAdd.pipelineToDrawWith] = {};
-		handleAddPipelineToOrderedList(drawableDataToAdd.pipelineToDrawWith);
+		mRenderTree[drawableDataToAdd.materialToDrawWith->pipelineForMaterial] = {};
+		handleAddPipelineToOrderedList(drawableDataToAdd.materialToDrawWith->pipelineForMaterial);
 	}
 
-	if (mRenderTree[drawableDataToAdd.pipelineToDrawWith].find(drawableDataToAdd.materialToDrawWith) ==
-		mRenderTree[drawableDataToAdd.pipelineToDrawWith].end())
-	{
-		mRenderTree[drawableDataToAdd.pipelineToDrawWith][drawableDataToAdd.materialToDrawWith] = {};
-	}
-
-	mRenderTree[drawableDataToAdd.pipelineToDrawWith][drawableDataToAdd.materialToDrawWith].push_back(
-		drawableDataToAdd.drawable);
-
+	mRenderTree[drawableDataToAdd.materialToDrawWith->pipelineForMaterial].push_back(drawableDataToAdd.drawable);
 	handleRegisterDrawableDependencyData(drawableDataToAdd);
 }
 
 void RenderGraph::removeDrawableFromRenderTree(const DrawableData drawableDataToRemove)
 {
-	if (mRenderTree.find(drawableDataToRemove.pipelineToDrawWith) == mRenderTree.end())
-	{
-		return;
-	}
-
-	if (mRenderTree[drawableDataToRemove.pipelineToDrawWith].find(drawableDataToRemove.materialToDrawWith) ==
-		mRenderTree[drawableDataToRemove.pipelineToDrawWith].end())
+	if (mRenderTree.find(drawableDataToRemove.materialToDrawWith->pipelineForMaterial) == mRenderTree.end())
 	{
 		return;
 	}
 
 	//Finds and removes mesh from render tree
-	std::vector<const Drawable*>* meshListForMat = &mRenderTree[drawableDataToRemove.pipelineToDrawWith][drawableDataToRemove.materialToDrawWith];
-	std::vector<const Drawable*>::iterator element = std::find(meshListForMat->begin(), meshListForMat->end(), drawableDataToRemove.drawable);
+	std::vector<const Drawable*>* meshListForMat = &mRenderTree[drawableDataToRemove.materialToDrawWith->pipelineForMaterial];
+	std::vector<const Drawable*>::iterator element = std::find(meshListForMat->begin(), meshListForMat->end(), 
+		drawableDataToRemove.drawable);
 
 	if (element == meshListForMat->end()) { return; }
 
 	meshListForMat->erase(element);
 
-	//Removes material from render graph if no more drawables use it
+	//Removes pipeline from render graph and active pipelines list if no more materials are present that use the pipeline
 	if (meshListForMat->empty())
 	{
-		mRenderTree[drawableDataToRemove.pipelineToDrawWith].erase(drawableDataToRemove.materialToDrawWith);
+		mRenderTree.erase(drawableDataToRemove.materialToDrawWith->pipelineForMaterial);
 
-		//Removes pipeline from render graph and active pipelines list if no more materials are present that use the pipeline
-		if (mRenderTree[drawableDataToRemove.pipelineToDrawWith].empty())
-		{
-			mRenderTree.erase(drawableDataToRemove.pipelineToDrawWith);
-
-			std::vector<Pipeline*>::iterator pipelineElement = std::find(mActivePipelines_Ordered.begin(),
-				mActivePipelines_Ordered.end(), drawableDataToRemove.pipelineToDrawWith);
-			mActivePipelines_Ordered.erase(pipelineElement);
-		}
+		std::vector<Pipeline*>::iterator pipelineElement = std::find(mActivePipelines_Ordered.begin(),
+			mActivePipelines_Ordered.end(), drawableDataToRemove.materialToDrawWith->pipelineForMaterial);
+		mActivePipelines_Ordered.erase(pipelineElement);
 	}
 }
 
@@ -104,26 +85,28 @@ void RenderGraph::handleRegisterDrawableDependencyData(DrawableData drawableData
 	// written to by another active pipeline)
 	if (drawableData.drawable == nullptr) { return; }
 
-	Pipeline* pipelineToDependOn = drawableData.pipelineToDrawWith->getPipelineDependencyInfo()->dependsOnPipeline;
+	PipelineDependencyInfo* depInfo = drawableData.materialToDrawWith->pipelineForMaterial->getPipelineDependencyInfo();
 
-	if (pipelineToDependOn == nullptr) { return; }
+	if (depInfo->dependsOnPipeline == nullptr) { return; }
 
-	//Forms memory barrier data for the buffers that are outputs on the pipeline marked as depending on and are inputs for drawing 
-	// the current drawable
-	PipelineDependencyInfo* depInfo = drawableData.pipelineToDrawWith->getPipelineDependencyInfo();
-	for (const UniformBufferDescriptor& buffDescriptor : *pipelineToDependOn->getPipelineDescriptorSetData()->getUniformBufferDescriptors())
+	//Adds memory barrier for pipelines that write to the vertex buffer of the drawable (eg. compute -> graphics)
+	//TODO: Refactor so that this is not checked for all drawable vertex buffers
+	for (const DescriptorSetData* descriptorSet : depInfo->dependsOnPipeline->getPipelineDescriptorSetsData())
 	{
-		if (buffDescriptor.getCurrBuffer() == drawableData.drawable->getLastFrameVertexBuffer())
+		for (const UniformBufferDescriptor& buffDescriptor : descriptorSet->getUniformBufferDescriptors())
 		{
-			VkBufferMemoryBarrier2 buffBarrier{};
-			buffBarrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2;
-			buffBarrier.buffer = buffDescriptor.getCurrBuffer();
-			buffBarrier.size = buffDescriptor.getDataSize();
-			buffBarrier.offset = buffDescriptor.getOffset();
+			if (buffDescriptor.getCurrBuffer() == drawableData.drawable->getLastFrameVertexBuffer())
+			{
+				VkBufferMemoryBarrier2 buffBarrier{};
+				buffBarrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2;
+				buffBarrier.buffer = buffDescriptor.getCurrBuffer();
+				buffBarrier.size = buffDescriptor.getDataSize();
+				buffBarrier.offset = buffDescriptor.getOffset();
 
-			//Adds memory barrier data to pipeline (TODO: Since this memory barrier data is based on a specific drawable and not a 
-			// whole pipeline, perhaps look into injecting memory barriers per object)
-			depInfo->buffMemBarriers.push_back(buffBarrier);
+				//Adds memory barrier data to pipeline (TODO: Since this memory barrier data is based on a specific drawable and not a 
+				// whole pipeline, perhaps look into injecting memory barriers per object)
+				depInfo->buffMemBarriers.push_back(buffBarrier);
+			}
 		}
 	}
 }
@@ -134,23 +117,30 @@ void RenderGraph::handleRegisterPipelineDependencyData(Pipeline* pipeline)
 
 	if (pipelineToDependOn == nullptr) { return; }
 
-	//Forms memory barrier data for the buffers that are outputs on the pipeline marked as depending on and are inputs for  
-	// the current pipeline
+	//TODO: Find more efficient way to search for dependencies
+	// Iterates over all uniform buffers in each descriptor set of both pipelines to identify buffers that are 
+	// shared and written to by the dependency pipeline 
 	PipelineDependencyInfo* depInfo = pipeline->getPipelineDependencyInfo();
-	for (const UniformBufferDescriptor& buffDescriptor : *pipelineToDependOn->getPipelineDescriptorSetData()->getUniformBufferDescriptors())
+	for (const DescriptorSetData* depDescriptorSet : pipelineToDependOn->getPipelineDescriptorSetsData())
 	{
-		for (const UniformBufferDescriptor& otherBuffDescriptor : *pipeline->getPipelineDescriptorSetData()->getUniformBufferDescriptors())
+		for (const UniformBufferDescriptor& depBuffDescriptor : depDescriptorSet->getUniformBufferDescriptors())
 		{
-			if (buffDescriptor.getCurrBuffer() == otherBuffDescriptor.getCurrBuffer())
+			for (const DescriptorSetData* descriptorSet : pipeline->getPipelineDescriptorSetsData())
 			{
-				VkBufferMemoryBarrier2 buffBarrier{};
-				buffBarrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2;
-				buffBarrier.buffer = buffDescriptor.getCurrBuffer();
-				buffBarrier.size = buffDescriptor.getDataSize();
-				buffBarrier.offset = buffDescriptor.getOffset();
+				for (const UniformBufferDescriptor& buffDescriptor : descriptorSet->getUniformBufferDescriptors())
+				{
+					if (buffDescriptor.getCurrBuffer() == depBuffDescriptor.getCurrBuffer())
+					{
+						VkBufferMemoryBarrier2 buffBarrier{};
+						buffBarrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2;
+						buffBarrier.buffer = buffDescriptor.getCurrBuffer();
+						buffBarrier.size = buffDescriptor.getDataSize();
+						buffBarrier.offset = buffDescriptor.getOffset();
 
-				//Adds memory barrier
-				depInfo->buffMemBarriers.push_back(buffBarrier);
+						//Adds memory barrier
+						depInfo->buffMemBarriers.push_back(buffBarrier);
+					}
+				}
 			}
 		}
 	}
@@ -158,5 +148,5 @@ void RenderGraph::handleRegisterPipelineDependencyData(Pipeline* pipeline)
 
 //Inline one liners
 std::vector<Pipeline*>* RenderGraph::getOrderedActivePipelines() { return &mActivePipelines_Ordered; }
-std::unordered_map<Pipeline*, std::unordered_map<const Material*, std::vector<const Drawable*>>>& RenderGraph::getRenderTree()
+std::unordered_map<Pipeline*, std::vector<const Drawable*>>& RenderGraph::getRenderTree()
 { return mRenderTree; }
