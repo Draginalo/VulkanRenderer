@@ -10,7 +10,7 @@ void DescriptorSetData::loadDescriptors(std::vector<UniformBufferDescriptor> uni
 	{
 		//Ignores allocating memory for buffer taking data from previous frames (because that data will already be allocated)
 		if (uniformBufferDescriptors[i].getSourceFromPastFrame()) { continue; }
-		if (!uniformBufferDescriptors[i].getAllocateBuffer()) { continue; }
+		//if (!uniformBufferDescriptors[i].getAllocateBuffer()) { continue; }
 
 		if (uniformBufferDescriptors[i].getDescriptorSetLayoutBinding().descriptorType != VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)
 		{
@@ -124,15 +124,23 @@ std::vector<VkWriteDescriptorSet> DescriptorSetData::getWriteDescsriptorSets(VkD
 
 		size_t sourceFrame = (currFrame - 1) % destStorageBuffers->buffers.size();
 
+		//TODO: Add a better way to have a specific offset set for non allocated buffers
+		// Avoids setting an offet since non allocated buffers should have their own buffer data defined
+		// for the existing buffer it points to (the issue is that the UniformDescriptorManager handles allocating
+		// buffers. potential fix is pointing to a UniformBufferDescriptor instance or ID)
 		if (mUniformBufferDescriptors[i].getAllocateBuffer())
 		{
-			sourceFrame = currFrame;
 			bufferInfo.offset = bufferData->currentlyAllocatedSize;
 		}
-		else if (!mUniformBufferDescriptors[i].getSourceFromPastFrame())
+
+		if (!mUniformBufferDescriptors[i].getSourceFromPastFrame())
 		{
 			sourceFrame = currFrame;
-			bufferData->currentlyAllocatedSize += static_cast<uint32_t>(bufferInfo.range);
+
+			if (mUniformBufferDescriptors[i].getAllocateBuffer())
+			{
+				bufferData->currentlyAllocatedSize += static_cast<uint32_t>(bufferInfo.range);
+			}
 		}
 
 		bufferInfo.buffer = bufferData->buffers[sourceFrame];
