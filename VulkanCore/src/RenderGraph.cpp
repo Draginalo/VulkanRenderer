@@ -6,7 +6,7 @@ void RenderGraph::handleAddPipelineToOrderedList(Pipeline* pipelineToAdd)
 	int lastPipelineToDependOn = -1;
 	int lastPipelineThatDependsOn = -1;
 
-	handleRegisterPipelineDependencyData(pipelineToAdd);
+	//handleRegisterPipelineDependencyData(pipelineToAdd);
 
 	for (size_t i = 0; i < pipelineCount; i++)
 	{
@@ -99,6 +99,10 @@ void RenderGraph::handleRegisterDrawableDependencyData(DrawableData drawableData
 			{
 				VkBufferMemoryBarrier2 buffBarrier{};
 				buffBarrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2;
+				buffBarrier.srcStageMask = buffDescriptor.shaderStageToPipelineStage();
+				buffBarrier.dstStageMask = VK_PIPELINE_STAGE_VERTEX_INPUT_BIT;
+				buffBarrier.srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+				buffBarrier.dstAccessMask = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT;
 				buffBarrier.buffer = buffDescriptor.getCurrBuffer();
 				buffBarrier.size = buffDescriptor.getDataSize();
 				buffBarrier.offset = buffDescriptor.getOffset();
@@ -133,6 +137,10 @@ void RenderGraph::handleRegisterPipelineDependencyData(Pipeline* pipeline)
 					{
 						VkBufferMemoryBarrier2 buffBarrier{};
 						buffBarrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2;
+						buffBarrier.srcStageMask = depBuffDescriptor.shaderStageToPipelineStage();
+						buffBarrier.dstStageMask = buffDescriptor.shaderStageToPipelineStage();
+						buffBarrier.srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+						buffBarrier.dstAccessMask = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT;
 						buffBarrier.buffer = buffDescriptor.getCurrBuffer();
 						buffBarrier.size = buffDescriptor.getDataSize();
 						buffBarrier.offset = buffDescriptor.getOffset();

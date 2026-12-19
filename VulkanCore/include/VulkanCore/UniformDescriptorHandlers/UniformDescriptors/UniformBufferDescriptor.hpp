@@ -6,9 +6,8 @@
 
 class UniformBufferDescriptor : public UniformDescriptor {
 public:
-	UniformBufferDescriptor(DescriptorLevel descriptorLevel = GLOBAL, uint32_t dstBinding = 0, 
-		VkShaderStageFlagBits stageFlags = VK_SHADER_STAGE_VERTEX_BIT,
-		VkDescriptorType uniformType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, uint32_t dataSize = 0, void* dataPointer = nullptr, 
+	UniformBufferDescriptor(uint32_t dstBinding = 0, VkShaderStageFlagBits stageFlags = VK_SHADER_STAGE_VERTEX_BIT,
+		VkDescriptorType uniformType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, bool allocateBuffer = true, uint32_t dataSize = 0, void* dataPointer = nullptr,
 		bool sourceFromPastFrame = false);
 
 	void setBufferInfo(VkDescriptorBufferInfo bufferInfo);
@@ -16,6 +15,7 @@ public:
 	const void* getDataPointer() const;
 	void setSourceFromPastFrame(bool sourceFromPastFrame);
 	bool getSourceFromPastFrame() const;
+	bool getAllocateBuffer() const;
 	VkDeviceSize getDataSize() const;
 	VkDeviceSize getOffset() const;
 	VkBuffer getCurrBuffer() const;
@@ -49,11 +49,14 @@ private:
 	void* mDataPointer = nullptr;
 	bool mSourceFromPastFrame = false;
 
+	//For buffer descriptos that reuse existing buffers (compute writes and graphics reads same buffer)
+	bool mAllocateBuffer = true;
+
 	//Explicit padding for compiler warning, since there is 3 bytes of padding EXCEPT when this class' size is not 
 	// divisable by 8 in x86
 	#if (defined(_M_IX86) || defined(__i386__))
-		uint8_t padding[3] = {};
+		uint8_t padding[2] = {};
 	#else
-		uint8_t padding[7] = {};
+		uint8_t padding[6] = {};
 	#endif
 };

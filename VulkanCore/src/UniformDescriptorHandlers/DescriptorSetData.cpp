@@ -10,6 +10,7 @@ void DescriptorSetData::loadDescriptors(std::vector<UniformBufferDescriptor> uni
 	{
 		//Ignores allocating memory for buffer taking data from previous frames (because that data will already be allocated)
 		if (uniformBufferDescriptors[i].getSourceFromPastFrame()) { continue; }
+		if (!uniformBufferDescriptors[i].getAllocateBuffer()) { continue; }
 
 		if (uniformBufferDescriptors[i].getDescriptorSetLayoutBinding().descriptorType != VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)
 		{
@@ -121,11 +122,14 @@ std::vector<VkWriteDescriptorSet> DescriptorSetData::getWriteDescsriptorSets(VkD
 		BufferData* bufferData = mUniformBufferDescriptors[i].getDescriptorSetLayoutBinding().descriptorType ==
 			VK_DESCRIPTOR_TYPE_STORAGE_BUFFER ? destStorageBuffers : destUniformBuffers;
 
-		bufferInfo.offset = bufferData->currentlyAllocatedSize;
-
 		size_t sourceFrame = (currFrame - 1) % destStorageBuffers->buffers.size();
 
-		if (!mUniformBufferDescriptors[i].getSourceFromPastFrame())
+		if (mUniformBufferDescriptors[i].getAllocateBuffer())
+		{
+			sourceFrame = currFrame;
+			bufferInfo.offset = bufferData->currentlyAllocatedSize;
+		}
+		else if (!mUniformBufferDescriptors[i].getSourceFromPastFrame())
 		{
 			sourceFrame = currFrame;
 			bufferData->currentlyAllocatedSize += static_cast<uint32_t>(bufferInfo.range);

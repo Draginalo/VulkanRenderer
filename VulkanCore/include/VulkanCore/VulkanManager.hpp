@@ -194,6 +194,7 @@ private:
 	std::vector<VkImageView> mSwapChainImageViews{};
 
 	std::vector<VkCommandBuffer> mCommandBuffers{};
+	std::vector<VkCommandBuffer> mCompCommandBuffers{};
 
 	std::vector<const char*> mRequiredDeviceExtension = {
 		VK_KHR_SWAPCHAIN_EXTENSION_NAME,
@@ -234,8 +235,8 @@ private:
 	bool mFramebuffersResized = false;
 	bool mSwapScenesTriggered = false;
 	bool mSwitchingRenderMethod = false;
-	bool mUsingDynamicRenderingForGUI = false; //For ImGui display, to not imediately switch with the one for logic while still rendering
-	bool mUsingDynamicRendering = false;
+	bool mUsingDynamicRenderingForGUI = true; //For ImGui display, to not imediately switch with the one for logic while still rendering
+	bool mUsingDynamicRendering = true;
 
 	//Extra padding for x64 since x64 does not align to 16 but x86 does
 	#if defined(_WIN64) || defined(__x86_64__)

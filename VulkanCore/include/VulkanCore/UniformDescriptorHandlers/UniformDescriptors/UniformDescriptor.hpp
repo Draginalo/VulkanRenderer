@@ -12,8 +12,7 @@ enum DescriptorLevel {
 
 class UniformDescriptor {
 public:
-	UniformDescriptor(DescriptorLevel descriptorLevel, uint32_t dstBinding = 0, 
-		VkShaderStageFlagBits stageFlags = VK_SHADER_STAGE_VERTEX_BIT, 
+	UniformDescriptor(uint32_t dstBinding = 0, VkShaderStageFlagBits stageFlags = VK_SHADER_STAGE_VERTEX_BIT, 
 		VkDescriptorType uniformType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
 
 	//Explicit class defenitions to avoid compiler warnings
@@ -29,10 +28,10 @@ public:
 	virtual void setDstBinding(uint32_t binding);
 	virtual uint32_t getDstBinding() const;
 	virtual void setStageFlags(VkShaderStageFlagBits stageFlags);
-	virtual VkShaderStageFlagBits getStageFlags() const;
 	virtual void setUniformType(VkDescriptorType uniformType);
 	virtual VkDescriptorType getUniformType() const;
-	virtual DescriptorLevel getDescriptorLevel() const;
+
+	VkPipelineStageFlagBits2 shaderStageToPipelineStage() const;
 
 	bool operator==(const UniformDescriptor& other);
 protected:
