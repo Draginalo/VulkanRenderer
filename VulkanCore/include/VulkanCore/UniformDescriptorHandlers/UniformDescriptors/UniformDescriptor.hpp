@@ -23,7 +23,7 @@ public:
 
 	virtual inline VkDescriptorSetLayoutBinding getDescriptorSetLayoutBinding() = 0;
 
-	virtual inline VkWriteDescriptorSet getWriteDescriptorSet(VkDescriptorSet destSet) = 0;
+	virtual inline VkWriteDescriptorSet getWriteDescriptorSet(VkDescriptorSet destSet) const = 0;
 
 	virtual void setDstBinding(uint32_t binding);
 	virtual uint32_t getDstBinding() const;

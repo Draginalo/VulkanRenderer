@@ -95,15 +95,17 @@ void RenderGraph::handleRegisterDrawableDependencyData(DrawableData drawableData
 	{
 		for (const UniformBufferDescriptor& buffDescriptor : descriptorSet->getUniformBufferDescriptors())
 		{
-			if (buffDescriptor.getCurrBuffer() == drawableData.drawable->getLastFrameVertexBuffer())
+			if (buffDescriptor.getBufferInfo().buffer == drawableData.drawable->getLastFrameVertexBuffer())
 			{
 				VkBufferMemoryBarrier2 buffBarrier{};
 				buffBarrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2;
 				buffBarrier.srcStageMask = buffDescriptor.shaderStageToPipelineStage();
-				buffBarrier.dstStageMask = VK_PIPELINE_STAGE_VERTEX_INPUT_BIT;
+				buffBarrier.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_ATTRIBUTE_INPUT_BIT;
 				buffBarrier.srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
 				buffBarrier.dstAccessMask = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT;
-				buffBarrier.buffer = buffDescriptor.getCurrBuffer();
+				buffBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				buffBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				buffBarrier.buffer = buffDescriptor.getBufferInfo().buffer;
 				buffBarrier.size = buffDescriptor.getDataSize();
 				buffBarrier.offset = buffDescriptor.getOffset();
 
@@ -133,7 +135,7 @@ void RenderGraph::handleRegisterPipelineDependencyData(Pipeline* pipeline)
 			{
 				for (const UniformBufferDescriptor& buffDescriptor : descriptorSet->getUniformBufferDescriptors())
 				{
-					if (buffDescriptor.getCurrBuffer() == depBuffDescriptor.getCurrBuffer())
+					if (buffDescriptor.getBufferInfo().buffer == depBuffDescriptor.getBufferInfo().buffer)
 					{
 						VkBufferMemoryBarrier2 buffBarrier{};
 						buffBarrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2;
@@ -141,7 +143,7 @@ void RenderGraph::handleRegisterPipelineDependencyData(Pipeline* pipeline)
 						buffBarrier.dstStageMask = buffDescriptor.shaderStageToPipelineStage();
 						buffBarrier.srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
 						buffBarrier.dstAccessMask = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT;
-						buffBarrier.buffer = buffDescriptor.getCurrBuffer();
+						buffBarrier.buffer = buffDescriptor.getBufferInfo().buffer;
 						buffBarrier.size = buffDescriptor.getDataSize();
 						buffBarrier.offset = buffDescriptor.getOffset();
 

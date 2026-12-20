@@ -92,8 +92,17 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 
 	//Defines the descriptor for the previous compute particle data
 	UniformBufferDescriptor prevParticleDescriptor{};
-	prevParticleDescriptor = UniformBufferDescriptor(1, VK_SHADER_STAGE_COMPUTE_BIT,
-		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, true, sizeof(Particle2D) * PARTICLE_COUNT, nullptr, true);
+	if (MAX_FRAMES_IN_FLIGHT == 1)
+	{
+		prevParticleDescriptor = UniformBufferDescriptor(1, VK_SHADER_STAGE_COMPUTE_BIT,
+			VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, true, sizeof(Particle2D) * PARTICLE_COUNT);
+	}
+	else
+	{
+		prevParticleDescriptor = UniformBufferDescriptor(1, VK_SHADER_STAGE_COMPUTE_BIT,
+			VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, true, sizeof(Particle2D) * PARTICLE_COUNT, nullptr, true);
+	}
+
 	scene2BuffComputeDescriptors.push_back(prevParticleDescriptor);
 
 	//Defines the descriptor for the current particle data
@@ -116,7 +125,7 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 	//Creates scene 2 graphics pipeline and saves it as a pointer to load and create it's data
 	mGraphicsPipelineStorageList.push_back({});
 
-	//Creates scene 1 compute pipeline and saves it as a pointer to load and create it's data
+	//Creates scene 2 compute pipeline and saves it as a pointer to load and create it's data
 	mComputePipelineStorageList.push_back({});
 	ComputePipeline& scene2ComputePipeline = mComputePipelineStorageList.back();
 	scene2ComputePipeline.setPipelineDescriptorSets({ mUniformDescriptorManager.getDescriptorSetByIndex(1) });
@@ -168,7 +177,7 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 	BufferDrawerData particleDrawData{};
 	particleDrawData.framesInFlightBuffers = mUniformDescriptorManager.getPipelineDescriptorSSBO();
 	particleDrawData.numVertices = PARTICLE_COUNT;
-	particleDrawData.offset = 0;
+	particleDrawData.offset = sizeof(Particle2D) * PARTICLE_COUNT;
 	mParticleDrawer.setBufferDrawData(particleDrawData);
 
 	//Marks the scene 2 graphics pipeline to depend on the scene 2 compute pipeline because it renders the particles after the 
@@ -221,6 +230,8 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 		particles[i].color = glm::vec3(rngRange(rngEngine), rngRange(rngEngine), rngRange(rngEngine));
 	}
 
+	mUniformDescriptorManager.addDataToSSBOs(mLogicalDevice, particles.data(),
+		mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 1));
 	mUniformDescriptorManager.addDataToSSBOs(mLogicalDevice, particles.data(),
 		mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 2));
 
@@ -312,6 +323,27 @@ bool VulkanManager::drawFrame(GLFWwindow* window, float dt)
 	//CPU waits until fence has been signaled by GPU (rendering done from last iteration of this frame in flight's index)
 	vkWaitForFences(mLogicalDevice, 1, &mWhileRenderingFences[mCurrentFrame], VK_TRUE, UINT64_MAX);
 
+	if (mCurrScene == 1 && MAX_FRAMES_IN_FLIGHT == 1)
+	{
+		VkDescriptorBufferInfo prevBuff = mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 1)->getBufferInfo();
+		VkDescriptorBufferInfo currBuff = mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 2)->getBufferInfo();
+		mUniformDescriptorManager.setDescriptorSetBufferInfo(1, 1, currBuff);
+		mUniformDescriptorManager.setDescriptorSetBufferInfo(1, 2, prevBuff);
+
+		std::vector<VkWriteDescriptorSet> descriptorWrites = {};
+		for (const UniformBufferDescriptor& buffDes : mUniformDescriptorManager.getDescriptorSetByIndex(1)->getUniformBufferDescriptors())
+		{
+			descriptorWrites.push_back(buffDes.getWriteDescriptorSet(*mUniformDescriptorManager.getDescriptorSetByIndex(1)->getDescriptorSet(0)));
+		}
+
+		for (const UniformImageDescriptor& imgDes : mUniformDescriptorManager.getDescriptorSetByIndex(1)->getUniformImageDescriptors())
+		{
+			descriptorWrites.push_back(imgDes.getWriteDescriptorSet(*mUniformDescriptorManager.getDescriptorSetByIndex(1)->getDescriptorSet(0)));
+		}
+
+		vkUpdateDescriptorSets(mLogicalDevice, static_cast<uint32_t>(descriptorWrites.size()), descriptorWrites.data(), 0, nullptr);
+	}
+
 	uint32_t imageIndex;
 	VkResult result = vkAcquireNextImageKHR(mLogicalDevice, mSwapChain, UINT64_MAX, mImageAvailableSemaphores[mCurrentFrame],
 		VK_NULL_HANDLE, &imageIndex);
@@ -343,6 +375,26 @@ bool VulkanManager::drawFrame(GLFWwindow* window, float dt)
 		return false;
 	}
 
+	if (mUsingDynamicRendering)
+	{
+		//Transitions swap chain correct formats, accesses, and stages for rendering (as resolve attachment for msaa)
+		transitionImageLayout(mCommandBuffers[mCurrentFrame], mSwapChainImages[imageIndex], VK_IMAGE_LAYOUT_UNDEFINED,
+			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_2_NONE, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+			VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 1, nullptr);
+
+		//Transitions multisampling color attachment formats, accesses, and stages for multisample rendering
+		transitionImageLayout(mCommandBuffers[mCurrentFrame], mMSAA_ColorImage, VK_IMAGE_LAYOUT_UNDEFINED,
+			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_2_NONE, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT |
+			VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+			VK_IMAGE_ASPECT_COLOR_BIT, 1, nullptr);
+
+		//Transitions depth attachment formats, accesses, and stages for multisample rendering
+		transitionImageLayout(mCommandBuffers[mCurrentFrame], mDepthImage, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+			VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+			VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+			VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+			VK_IMAGE_ASPECT_DEPTH_BIT, 1, nullptr);
+	}
 	//Loops though all active pipelines that are used by the drawables in the active scene
 	for (Pipeline* pipelineToRender : *mActiveRenderGraph.getOrderedActivePipelines())
 	{
@@ -479,20 +531,11 @@ bool VulkanManager::createInstance()
 	createInfo.ppEnabledExtensionNames = extensions.data();
 
 	VkDebugUtilsMessengerCreateInfoEXT debugMessengerInfo{};
-	VkValidationFeaturesEXT extendedValidationFeatures{};
 	if (enableValidationLayers)
 	{
-		VkValidationFeatureEnableEXT enables[] = {
-			VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT
-		};
-
-		extendedValidationFeatures.sType = VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT;
-		extendedValidationFeatures.enabledValidationFeatureCount = 1;
-		extendedValidationFeatures.pEnabledValidationFeatures = enables;
-
 		mValidationLayers.push_back("VK_LAYER_KHRONOS_validation");
+		mValidationLayers.push_back("VK_LAYER_KHRONOS_synchronization2");
 		populateDebugMessangerInfo(debugMessengerInfo);
-		debugMessengerInfo.pNext = &extendedValidationFeatures;
 		createInfo.pNext = &debugMessengerInfo;
 	}
 
@@ -1087,7 +1130,6 @@ void VulkanManager::handleInjectPipelineMemoryBarriers(VkCommandBuffer commandBu
 	{
 		VkDependencyInfo dependencyInfo{};
 		dependencyInfo.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
-		dependencyInfo.dependencyFlags = 0;
 		dependencyInfo.bufferMemoryBarrierCount = static_cast<uint32_t>(depInfo->buffMemBarriers.size());
 		dependencyInfo.pBufferMemoryBarriers = depInfo->buffMemBarriers.data();
 

@@ -116,38 +116,41 @@ std::vector<VkWriteDescriptorSet> DescriptorSetData::getWriteDescsriptorSets(VkD
 
 	for (size_t i = 0;  (i < numPipelineUniformBuffers) == true; i++)
 	{
-		VkDescriptorBufferInfo bufferInfo{};
-		bufferInfo.range = mUniformBufferDescriptors[i].getDataSize();
-
-		BufferData* bufferData = mUniformBufferDescriptors[i].getDescriptorSetLayoutBinding().descriptorType ==
-			VK_DESCRIPTOR_TYPE_STORAGE_BUFFER ? destStorageBuffers : destUniformBuffers;
-
-		size_t sourceFrame = (currFrame - 1) % destStorageBuffers->buffers.size();
-
-		//TODO: Add a better way to have a specific offset set for non allocated buffers
-		// Avoids setting an offet since non allocated buffers should have their own buffer data defined
-		// for the existing buffer it points to (the issue is that the UniformDescriptorManager handles allocating
-		// buffers. potential fix is pointing to a UniformBufferDescriptor instance or ID)
-		if (mUniformBufferDescriptors[i].getAllocateBuffer())
+		if (destUniformBuffers != nullptr && destStorageBuffers != nullptr)
 		{
-			bufferInfo.offset = bufferData->currentlyAllocatedSize;
-		}
+			VkDescriptorBufferInfo bufferInfo{};
+			bufferInfo.range = mUniformBufferDescriptors[i].getDataSize();
 
-		if (!mUniformBufferDescriptors[i].getSourceFromPastFrame())
-		{
-			sourceFrame = currFrame;
+			BufferData* bufferData = mUniformBufferDescriptors[i].getDescriptorSetLayoutBinding().descriptorType ==
+				VK_DESCRIPTOR_TYPE_STORAGE_BUFFER ? destStorageBuffers : destUniformBuffers;
 
+			size_t sourceFrame = (currFrame - 1) % destStorageBuffers->buffers.size();
+
+			//TODO: Add a better way to have a specific offset set for non allocated buffers
+			// Avoids setting an offet since non allocated buffers should have their own buffer data defined
+			// for the existing buffer it points to (the issue is that the UniformDescriptorManager handles allocating
+			// buffers. potential fix is pointing to a UniformBufferDescriptor instance or ID)
 			if (mUniformBufferDescriptors[i].getAllocateBuffer())
 			{
-				bufferData->currentlyAllocatedSize += static_cast<uint32_t>(bufferInfo.range);
+				bufferInfo.offset = bufferData->currentlyAllocatedSize;
 			}
+
+			if (!mUniformBufferDescriptors[i].getSourceFromPastFrame())
+			{
+				sourceFrame = currFrame;
+
+				if (mUniformBufferDescriptors[i].getAllocateBuffer())
+				{
+					bufferData->currentlyAllocatedSize += static_cast<uint32_t>(bufferInfo.range);
+				}
+			}
+
+			bufferInfo.buffer = bufferData->buffers[sourceFrame];
+
+			mUniformBufferDescriptors[i].setBufferInfo(bufferInfo);
 		}
 
-		bufferInfo.buffer = bufferData->buffers[sourceFrame];
-
-		mUniformBufferDescriptors[i].setBufferInfo(bufferInfo);
 		writes[index] = mUniformBufferDescriptors[i].getWriteDescriptorSet(destSet);
-
 		index++;
 	}
 
@@ -188,4 +191,10 @@ VkDeviceSize DescriptorSetData::getTotalStorageBufferSize() const { return mTota
 const VkDescriptorSet* DescriptorSetData::getDescriptorSet(uint32_t currFrame) const { return &mDescriptorSets[currFrame]; }
 VkDescriptorSetLayout DescriptorSetData::getDescriptorSetLayout() const { return mDescriptorSetLayout; }
 uint32_t DescriptorSetData::getTotalDescriptorsForMaterial() const { return mTotalDescriptorsForMaterial; }
+
+void DescriptorSetData::setUniformBufferInfo(uint32_t bufferIndex, VkDescriptorBufferInfo bufferInfo)
+{
+	mUniformBufferDescriptors[bufferIndex].setBufferInfo(bufferInfo);
+}
+
 void DescriptorSetData::cleanup(VkDevice logicalDevice) const { vkDestroyDescriptorSetLayout(logicalDevice, mDescriptorSetLayout, nullptr); }

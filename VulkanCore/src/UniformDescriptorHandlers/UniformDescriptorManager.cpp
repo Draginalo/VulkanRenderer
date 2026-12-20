@@ -216,3 +216,8 @@ void UniformDescriptorManager::cleanup(VkDevice logicalDevice)
 
 std::vector<VkBuffer>* UniformDescriptorManager::getPipelineDescriptorSSBO() { return &mPipelineDescriptorSSBOs; }
 const DescriptorSetData* UniformDescriptorManager::getDescriptorSetByIndex(uint32_t index) const { return &mGlobalDescriptorSets[index]; }
+
+void UniformDescriptorManager::setDescriptorSetBufferInfo(uint32_t setIndex, uint32_t bufferIndex, VkDescriptorBufferInfo bufferInfo)
+{
+	mGlobalDescriptorSets[setIndex].setUniformBufferInfo(bufferIndex, bufferInfo);
+}

@@ -43,6 +43,8 @@ public:
 
 	uint32_t getTotalDescriptorsForMaterial() const;
 
+	void setUniformBufferInfo(uint32_t bufferIndex, VkDescriptorBufferInfo bufferInfo);
+
 	void cleanup(VkDevice logicalDevice) const;
 private:
 	VkDescriptorSetLayout mDescriptorSetLayout = VK_NULL_HANDLE;

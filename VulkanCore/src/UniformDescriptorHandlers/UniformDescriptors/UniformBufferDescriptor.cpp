@@ -16,4 +16,4 @@ bool UniformBufferDescriptor::getSourceFromPastFrame() const { return mSourceFro
 bool UniformBufferDescriptor::getAllocateBuffer() const { return mAllocateBuffer; }
 VkDeviceSize UniformBufferDescriptor::getDataSize() const { return mBufferInfo.range; }
 VkDeviceSize UniformBufferDescriptor::getOffset() const { return mBufferInfo.offset; }
-VkBuffer UniformBufferDescriptor::getCurrBuffer() const { return mBufferInfo.buffer; }
+VkDescriptorBufferInfo UniformBufferDescriptor::getBufferInfo() const { return mBufferInfo; }

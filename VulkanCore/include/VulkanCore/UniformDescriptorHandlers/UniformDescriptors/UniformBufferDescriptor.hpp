@@ -7,8 +7,8 @@
 class UniformBufferDescriptor : public UniformDescriptor {
 public:
 	UniformBufferDescriptor(uint32_t dstBinding = 0, VkShaderStageFlagBits stageFlags = VK_SHADER_STAGE_VERTEX_BIT,
-		VkDescriptorType uniformType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, bool allocateBuffer = true, uint32_t dataSize = 0, void* dataPointer = nullptr,
-		bool sourceFromPastFrame = false);
+		VkDescriptorType uniformType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, bool allocateBuffer = true, uint32_t dataSize = 0, 
+		void* dataPointer = nullptr, bool sourceFromPastFrame = false);
 
 	void setBufferInfo(VkDescriptorBufferInfo bufferInfo);
 	void setDataPointer(void* pData);
@@ -18,7 +18,7 @@ public:
 	bool getAllocateBuffer() const;
 	VkDeviceSize getDataSize() const;
 	VkDeviceSize getOffset() const;
-	VkBuffer getCurrBuffer() const;
+	VkDescriptorBufferInfo getBufferInfo() const;
 
 	VkDescriptorSetLayoutBinding getDescriptorSetLayoutBinding() override {
 		VkDescriptorSetLayoutBinding layout{};
@@ -31,7 +31,7 @@ public:
 		return layout;
 	}
 
-	VkWriteDescriptorSet getWriteDescriptorSet(VkDescriptorSet destSet) override {
+	VkWriteDescriptorSet getWriteDescriptorSet(VkDescriptorSet destSet) const override {
 		VkWriteDescriptorSet descriptorWrite{};
 		descriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 		descriptorWrite.dstSet = destSet;

@@ -47,9 +47,7 @@ public:
 
 	std::vector<VkBuffer>* getPipelineDescriptorSSBO();
 	const DescriptorSetData* getDescriptorSetByIndex(uint32_t index) const;
-
-	//const DescriptorSetData* getPipelineSpecificDescriptorSet(Pipeline* pipeline)
-	//{ return mPipelineSpecificDescriptorSets[pipeline->getPipelineID()]; };
+	void setDescriptorSetBufferInfo(uint32_t setIndex, uint32_t bufferIndex, VkDescriptorBufferInfo bufferInfo);
 private:
 	bool createUniformBuffers(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, VkDeviceSize bufferSize,
 		uint32_t maxFramesInFlight);
