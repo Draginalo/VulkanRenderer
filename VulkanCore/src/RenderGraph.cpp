@@ -89,6 +89,8 @@ void RenderGraph::handleRegisterDrawableDependencyData(DrawableData drawableData
 
 	if (depInfo->dependsOnPipeline == nullptr) { return; }
 
+	depInfo->buffMemBarriers.clear();
+
 	//Adds memory barrier for pipelines that write to the vertex buffer of the drawable (eg. compute -> graphics)
 	//TODO: Refactor so that this is not checked for all drawable vertex buffers
 	for (const DescriptorSetData* descriptorSet : depInfo->dependsOnPipeline->getPipelineDescriptorSetsData())

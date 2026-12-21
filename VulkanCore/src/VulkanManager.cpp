@@ -230,8 +230,11 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 		particles[i].color = glm::vec3(rngRange(rngEngine), rngRange(rngEngine), rngRange(rngEngine));
 	}
 
-	mUniformDescriptorManager.addDataToSSBOs(mLogicalDevice, particles.data(),
-		mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 2), 0);
+	for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
+	{
+		mUniformDescriptorManager.addDataToSSBOs(mLogicalDevice, particles.data(),
+			mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 2), i);
+	}
 
 	if (MAX_FRAMES_IN_FLIGHT == 1)
 	{
@@ -327,27 +330,6 @@ bool VulkanManager::drawFrame(GLFWwindow* window, float dt)
 	//CPU waits until fence has been signaled by GPU (rendering done from last iteration of this frame in flight's index)
 	vkWaitForFences(mLogicalDevice, 1, &mWhileRenderingFences[mCurrentFrame], VK_TRUE, UINT64_MAX);
 
-	if (mCurrScene == 1 && MAX_FRAMES_IN_FLIGHT == 1)
-	{
-		VkDescriptorBufferInfo prevBuff = mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 1)->getBufferInfo(0);
-		VkDescriptorBufferInfo currBuff = mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 2)->getBufferInfo(0);
-		mUniformDescriptorManager.setDescriptorSetBufferInfo(1, 1, currBuff, 0);
-		mUniformDescriptorManager.setDescriptorSetBufferInfo(1, 2, prevBuff, 0);
-
-		std::vector<VkWriteDescriptorSet> descriptorWrites = {};
-		for (const UniformBufferDescriptor& buffDes : mUniformDescriptorManager.getDescriptorSetByIndex(1)->getUniformBufferDescriptors())
-		{
-			descriptorWrites.push_back(buffDes.getWriteDescriptorSet(*mUniformDescriptorManager.getDescriptorSetByIndex(1)->getDescriptorSet(0), 0));
-		}
-
-		for (const UniformImageDescriptor& imgDes : mUniformDescriptorManager.getDescriptorSetByIndex(1)->getUniformImageDescriptors())
-		{
-			descriptorWrites.push_back(imgDes.getWriteDescriptorSet(*mUniformDescriptorManager.getDescriptorSetByIndex(1)->getDescriptorSet(0), 0));
-		}
-
-		vkUpdateDescriptorSets(mLogicalDevice, static_cast<uint32_t>(descriptorWrites.size()), descriptorWrites.data(), 0, nullptr);
-	}
-
 	uint32_t imageIndex;
 	VkResult result = vkAcquireNextImageKHR(mLogicalDevice, mSwapChain, UINT64_MAX, mImageAvailableSemaphores[mCurrentFrame],
 		VK_NULL_HANDLE, &imageIndex);
@@ -367,6 +349,43 @@ bool VulkanManager::drawFrame(GLFWwindow* window, float dt)
 	//Resets fence for next frame
 	vkResetFences(mLogicalDevice, 1, &mWhileRenderingFences[mCurrentFrame]);
 	vkResetCommandBuffer(mCommandBuffers[mCurrentFrame], 0);
+
+	if (mCurrScene == 1 && MAX_FRAMES_IN_FLIGHT == 1)
+	{
+		VkDescriptorBufferInfo prevBuff = mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 1)->getBufferInfo(0);
+		VkDescriptorBufferInfo currBuff = mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 2)->getBufferInfo(0);
+		mUniformDescriptorManager.setDescriptorSetBufferInfo(1, 1, currBuff, 0);
+		mUniformDescriptorManager.setDescriptorSetBufferInfo(1, 2, prevBuff, 0);
+
+		std::vector<VkWriteDescriptorSet> descriptorWrites = {};
+		for (const UniformBufferDescriptor& buffDes : mUniformDescriptorManager.getDescriptorSetByIndex(1)->getUniformBufferDescriptors())
+		{
+			descriptorWrites.push_back(buffDes.getWriteDescriptorSet(*mUniformDescriptorManager.getDescriptorSetByIndex(1)->getDescriptorSet(0), 0));
+		}
+
+		for (const UniformImageDescriptor& imgDes : mUniformDescriptorManager.getDescriptorSetByIndex(1)->getUniformImageDescriptors())
+		{
+			descriptorWrites.push_back(imgDes.getWriteDescriptorSet(*mUniformDescriptorManager.getDescriptorSetByIndex(1)->getDescriptorSet(0), 0));
+		}
+
+		vkUpdateDescriptorSets(mLogicalDevice, static_cast<uint32_t>(descriptorWrites.size()), descriptorWrites.data(), 0, nullptr);
+
+		//Updates the new curr buffer to draw from
+		BufferDrawerData particleDrawData{};
+		particleDrawData.numVertices = PARTICLE_COUNT;
+
+		const std::vector<VkBuffer>& buffs = mUniformDescriptorManager.getPipelineDescriptorSSBO();
+		for (const VkBuffer& buff : buffs)
+		{
+			uint32_t offset = mParticleDrawer.getBufferDescriptorInfo(0).offset == 0 ? sizeof(Particle2D) * PARTICLE_COUNT : 0;
+			particleDrawData.buffDescriptors_FiF.push_back( { buff, offset, sizeof(Particle2D) * PARTICLE_COUNT });
+		}
+
+		mParticleDrawer.setBufferDrawData(particleDrawData);
+
+		//Updates buffer dependencies
+		mActiveRenderGraph.handleRegisterDrawableDependencyData({ &mParticleDrawer, &mParticlesMat });
+	}
 
 	//Begins command buffer recording for rendering scene (TODO: Split up into multiple command buffers probobly,
 	// depending on being a graphics or compute pipeline perhaps)
