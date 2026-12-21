@@ -137,7 +137,8 @@ void DescriptorSetData::setDescriptorSetBuffers(BufferData* destUniformBuffers, 
 			BufferData* bufferData = mUniformBufferDescriptors[i].getDescriptorSetLayoutBinding().descriptorType ==
 				VK_DESCRIPTOR_TYPE_STORAGE_BUFFER ? destStorageBuffers : destUniformBuffers;
 
-			size_t sourceFrame = (currFrame - 1) % destStorageBuffers->buffers.size();
+			size_t framesInFlight = destStorageBuffers->buffers.size();
+			size_t sourceFrame = (framesInFlight + currFrame - 1) % framesInFlight;
 
 			//TODO: Add a better way to have a specific offset set for non allocated buffers
 			// Avoids setting an offet since non allocated buffers should have their own buffer data defined

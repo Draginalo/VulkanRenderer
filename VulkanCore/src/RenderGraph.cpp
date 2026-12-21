@@ -97,7 +97,7 @@ void RenderGraph::handleRegisterDrawableDependencyData(DrawableData drawableData
 	{
 		for (const UniformBufferDescriptor& buffDescriptor : descriptorSet->getUniformBufferDescriptors())
 		{
-			std::vector<VkDescriptorBufferInfo> depBuffInfos = buffDescriptor.getAllBuffersInfos();
+			std::vector<VkDescriptorBufferInfo> depBuffInfos = buffDescriptor.getAllBuffersInfos_FiF();
 			std::vector<VkDescriptorBufferInfo> indBuffInfos = drawableData.drawable->getBufferInfos_FiF();
 
 			//If one buffer infos vector has less than the other, then it is assumed that these buffers contain imutable data
@@ -107,6 +107,8 @@ void RenderGraph::handleRegisterDrawableDependencyData(DrawableData drawableData
 			uint32_t framesInFlight = static_cast<uint32_t>(depBuffInfos.size());
 			for (uint32_t frame = 0; frame < framesInFlight; frame++)
 			{
+				//TODO: Reminder to potentially add a different type of synchronization if compute and graphics queues are 
+				// not the same 
 				if (depBuffInfos[frame].buffer == indBuffInfos[frame].buffer && 
 					depBuffInfos[frame].offset == indBuffInfos[frame].offset)
 				{
@@ -149,8 +151,8 @@ void RenderGraph::handleRegisterPipelineDependencyData(Pipeline* pipeline)
 			{
 				for (const UniformBufferDescriptor& buffDescriptor : descriptorSet->getUniformBufferDescriptors())
 				{
-					std::vector<VkDescriptorBufferInfo> depBuffInfos = depBuffDescriptor.getAllBuffersInfos();
-					std::vector<VkDescriptorBufferInfo> indBuffInfos = buffDescriptor.getAllBuffersInfos();
+					std::vector<VkDescriptorBufferInfo> depBuffInfos = depBuffDescriptor.getAllBuffersInfos_FiF();
+					std::vector<VkDescriptorBufferInfo> indBuffInfos = buffDescriptor.getAllBuffersInfos_FiF();
 
 					//If one buffer infos vector has less than the other, then it is assumed that these buffers contain imutable data
 					// If they are not equal then it is assumed one of the vectors is of length 1 and the other has more than 1

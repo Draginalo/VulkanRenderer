@@ -17,7 +17,7 @@ public:
 	VkDeviceSize getDataSize() const;
 	VkDeviceSize getBufferOffset(uint32_t frame) const;
 	VkDescriptorBufferInfo getBufferInfo(uint32_t frame) const;
-	const std::vector<VkDescriptorBufferInfo>& getAllBuffersInfos() const;
+	const std::vector<VkDescriptorBufferInfo>& getAllBuffersInfos_FiF() const;
 
 	VkDescriptorSetLayoutBinding getDescriptorSetLayoutBinding() override {
 		VkDescriptorSetLayoutBinding layout{};

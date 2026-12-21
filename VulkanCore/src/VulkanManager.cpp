@@ -143,8 +143,8 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 
 	VertexInputData vertexInputInfo = mHouseMesh.getVertexInputData();
 
-	mGraphicsPipelineStorageList[0].createPipeline(mLogicalDevice, mSwapChainImageExtent, mSwapChainImageFormat, mDepthFormat, configValues,
-		vertShader, fragShader, vertexInputInfo, mSwapChainImageViews, mUsingDynamicRendering);
+	mGraphicsPipelineStorageList[0].createPipeline(mLogicalDevice, mSwapChainImageExtent, mSwapChainImageFormat, mDepthFormat, 
+		configValues, vertShader, fragShader, vertexInputInfo, mSwapChainImageViews, mUsingDynamicRendering);
 
 	//Defiens config values for scene 2 graphics pipeline creation
 	configValues = {};

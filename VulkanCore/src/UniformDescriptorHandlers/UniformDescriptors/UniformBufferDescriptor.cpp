@@ -18,4 +18,4 @@ bool UniformBufferDescriptor::getAllocateBuffer() const { return mAllocateBuffer
 VkDeviceSize UniformBufferDescriptor::getDataSize() const { return mBufferInfos_FiF[0].range; }
 VkDeviceSize UniformBufferDescriptor::getBufferOffset(uint32_t frame) const { return mBufferInfos_FiF[frame].offset; }
 VkDescriptorBufferInfo UniformBufferDescriptor::getBufferInfo(uint32_t frame) const { return mBufferInfos_FiF[frame]; }
-const std::vector<VkDescriptorBufferInfo>& UniformBufferDescriptor::getAllBuffersInfos() const { return mBufferInfos_FiF; }
+const std::vector<VkDescriptorBufferInfo>& UniformBufferDescriptor::getAllBuffersInfos_FiF() const { return mBufferInfos_FiF; }
