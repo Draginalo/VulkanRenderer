@@ -5,8 +5,7 @@
 #include <vector>
 
 struct BufferDrawerData {
-	VkDeviceSize offset;
-	std::vector<VkBuffer>* framesInFlightBuffers;
+	std::vector<VkDescriptorBufferInfo> buffDescriptors_FiF;
 	uint32_t numVertices;
 
 	//Explicit padding for compiler warning, since this struct's size is not divisable by 8 in x64
@@ -18,8 +17,9 @@ struct BufferDrawerData {
 class BufferDrawer : public Drawable {
 public:
 	void draw(VkCommandBuffer commandBuffer, uint32_t currFrame) const override;
-    VkBuffer getLastFrameVertexBuffer() const override;
 	void setBufferDrawData(BufferDrawerData bufferData);
+	std::vector<VkDescriptorBufferInfo> getBufferInfos_FiF() const override;
+	const VkDescriptorBufferInfo& getBufferDescriptorInfo(uint32_t frame) const;
 private:
 	BufferDrawerData mBufferDrawData = {};
 };

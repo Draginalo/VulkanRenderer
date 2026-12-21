@@ -2,6 +2,7 @@
 
 #include <vulkan/vulkan.h>
 #include <iostream>
+#include <vector>
 
 enum DescriptorLevel {
 	GLOBAL,
@@ -23,7 +24,7 @@ public:
 
 	virtual inline VkDescriptorSetLayoutBinding getDescriptorSetLayoutBinding() = 0;
 
-	virtual inline VkWriteDescriptorSet getWriteDescriptorSet(VkDescriptorSet destSet) const = 0;
+	virtual inline VkWriteDescriptorSet getWriteDescriptorSet(VkDescriptorSet destSet, uint32_t frame) const = 0;
 
 	virtual void setDstBinding(uint32_t binding);
 	virtual uint32_t getDstBinding() const;

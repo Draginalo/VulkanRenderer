@@ -100,9 +100,9 @@ void MeshGeneric::draw(VkCommandBuffer commandBuffer, uint32_t currFrame) const
 	vkCmdDrawIndexed(commandBuffer, static_cast<uint32_t>(mIndecies.size()), 1, 0, 0, 0);
 }
 
-VkBuffer MeshGeneric::getLastFrameVertexBuffer() const
+std::vector<VkDescriptorBufferInfo> MeshGeneric::getBufferInfos_FiF() const
 {
-	return mVertexBuffer;
+	return { { mVertexBuffer, mVertexBuffSize, mVertexBuffOffset } };
 }
 
 const VertexInputData MeshGeneric::getVertexInputData() const { return mVertexInputData; }

@@ -41,13 +41,13 @@ public:
 	void bindPipelineSpecificDescriptorSet(VkCommandBuffer commandBuffer, Pipeline* pipeline, uint32_t currFrame);
 
 	void bindSSBOs(VkCommandBuffer commandBuffer, uint32_t currFrame, uint32_t numParticles);
-	bool addDataToSSBOs(VkDevice logicalDevice, void* pData, const UniformBufferDescriptor* pDescriptorData);
+	bool addDataToSSBOs(VkDevice logicalDevice, void* pData, const UniformBufferDescriptor* pDescriptorData, uint32_t frame);
 
 	void cleanup(VkDevice logicalDevice);
 
-	std::vector<VkBuffer>* getPipelineDescriptorSSBO();
+	const std::vector<VkBuffer>& getPipelineDescriptorSSBO() const;
 	const DescriptorSetData* getDescriptorSetByIndex(uint32_t index) const;
-	void setDescriptorSetBufferInfo(uint32_t setIndex, uint32_t bufferIndex, VkDescriptorBufferInfo bufferInfo);
+	void setDescriptorSetBufferInfo(uint32_t setIndex, uint32_t bufferIndex, VkDescriptorBufferInfo bufferInfo, uint32_t frame);
 private:
 	bool createUniformBuffers(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, VkDeviceSize bufferSize,
 		uint32_t maxFramesInFlight);

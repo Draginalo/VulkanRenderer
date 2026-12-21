@@ -28,12 +28,11 @@ public:
 		BufferData* destStorageBuffers, uint32_t maxFramesInFlight);
 
 	std::vector<VkDescriptorSetLayoutBinding> getLayoutBindings();
-	std::vector<VkWriteDescriptorSet> getWriteDescsriptorSets(VkDescriptorSet destSet, BufferData* destUniformBuffers, 
-		BufferData* destStorageBuffers, uint32_t currFrame);
+	void setDescriptorSetBuffers(BufferData* destUniformBuffers, BufferData* destStorageBuffers, uint32_t currFrame);
 	const std::vector<UniformBufferDescriptor>& getUniformBufferDescriptors() const;
 	const std::vector<UniformImageDescriptor>& getUniformImageDescriptors() const;
 
-	void updateBufferUniforms(void* destBuffer) const;
+	void updateBufferUniforms(void* destBuffer, uint32_t frame) const;
 
 	VkDeviceSize getTotalUniformBufferSize() const;
 	VkDeviceSize getTotalStorageBufferSize() const;
@@ -43,7 +42,7 @@ public:
 
 	uint32_t getTotalDescriptorsForMaterial() const;
 
-	void setUniformBufferInfo(uint32_t bufferIndex, VkDescriptorBufferInfo bufferInfo);
+	void setUniformBufferInfo(uint32_t bufferIndex, VkDescriptorBufferInfo bufferInfo, uint32_t frame);
 
 	void cleanup(VkDevice logicalDevice) const;
 private:

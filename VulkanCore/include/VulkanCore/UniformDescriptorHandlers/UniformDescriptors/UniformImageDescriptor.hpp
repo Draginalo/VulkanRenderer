@@ -26,7 +26,9 @@ public:
 		return layout;
 	}
 
-	VkWriteDescriptorSet getWriteDescriptorSet(VkDescriptorSet targetSet) const override {
+	VkWriteDescriptorSet getWriteDescriptorSet(VkDescriptorSet targetSet, uint32_t frame) const override {
+		(void)frame;
+
 		VkWriteDescriptorSet descriptorWrite{};
 		descriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 		descriptorWrite.dstSet = targetSet;

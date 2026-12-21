@@ -60,14 +60,10 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 
 	//Defines model view projection uniform for the model in scene 1.
 	// TODO: Make the VP part into a global uniform and then add a push constant for the model matrix of each model/GameObject
-	UniformBufferDescriptor mvpDescriptor{};
-	mvpDescriptor.setDstBinding(0);
-	VkDescriptorBufferInfo bufferInfo{};
-	bufferInfo.offset = 0;
-	bufferInfo.range = sizeof(ModelViewProjectionUniformObject);
-	mvpDescriptor.setBufferInfo(bufferInfo);
-	mvpDescriptor.setDataPointer(&mMVP_UniformObject);
+	UniformBufferDescriptor mvpDescriptor = UniformBufferDescriptor(0, VK_SHADER_STAGE_VERTEX_BIT, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 
+		MAX_FRAMES_IN_FLIGHT, true, sizeof(ModelViewProjectionUniformObject), &mMVP_UniformObject);
 	scene1BuffDescriptors.push_back(mvpDescriptor);
+
 
 	//Defines texture uniform descriptor for base material of the pipeline that will render the model
 	std::vector<UniformImageDescriptor> scene1Material_ImgDescriptors;
@@ -85,9 +81,8 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 	std::vector<UniformBufferDescriptor> scene2BuffComputeDescriptors;
 
 	//Defines the uniform descriptor for delta time for the compute scene
-	UniformBufferDescriptor dtDescriptor{};
-	dtDescriptor = UniformBufferDescriptor(0, VK_SHADER_STAGE_COMPUTE_BIT, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, true,
-		sizeof(DeltaTimeUniformObject), &mDtUniformObject);
+	UniformBufferDescriptor dtDescriptor = UniformBufferDescriptor(0, VK_SHADER_STAGE_COMPUTE_BIT, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, MAX_FRAMES_IN_FLIGHT,
+		true, sizeof(DeltaTimeUniformObject), &mDtUniformObject);
 	scene2BuffComputeDescriptors.push_back(dtDescriptor);
 
 	//Defines the descriptor for the previous compute particle data
@@ -95,20 +90,19 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 	if (MAX_FRAMES_IN_FLIGHT == 1)
 	{
 		prevParticleDescriptor = UniformBufferDescriptor(1, VK_SHADER_STAGE_COMPUTE_BIT,
-			VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, true, sizeof(Particle2D) * PARTICLE_COUNT);
+			VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, MAX_FRAMES_IN_FLIGHT, true, sizeof(Particle2D) * PARTICLE_COUNT);
 	}
 	else
 	{
 		prevParticleDescriptor = UniformBufferDescriptor(1, VK_SHADER_STAGE_COMPUTE_BIT,
-			VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, true, sizeof(Particle2D) * PARTICLE_COUNT, nullptr, true);
+			VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, MAX_FRAMES_IN_FLIGHT, true, sizeof(Particle2D) * PARTICLE_COUNT, nullptr, true);
 	}
 
 	scene2BuffComputeDescriptors.push_back(prevParticleDescriptor);
 
 	//Defines the descriptor for the current particle data
-	UniformBufferDescriptor currParticleDescriptor{};
-	currParticleDescriptor = UniformBufferDescriptor(2, VK_SHADER_STAGE_COMPUTE_BIT,
-		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, true, sizeof(Particle2D) * PARTICLE_COUNT);
+	UniformBufferDescriptor currParticleDescriptor = UniformBufferDescriptor(2, VK_SHADER_STAGE_COMPUTE_BIT,
+		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, MAX_FRAMES_IN_FLIGHT, true, sizeof(Particle2D) * PARTICLE_COUNT);
 	scene2BuffComputeDescriptors.push_back(currParticleDescriptor);
 
 	//TODO: Need to fix issue where pipeline references to desciptor sets become dangling references if a 
@@ -173,11 +167,17 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 	//Creates scene 2 compute pipeline
 	mComputePipelineStorageList[0].creatPipeline(mLogicalDevice, glm::uvec3(PARTICLE_COUNT, 1, 1), glm::uvec3(256, 1, 1));
 
-	//Offset is 0 despite curr buffer being second binding because prev buffer reuses curr allocation from a previous frame
 	BufferDrawerData particleDrawData{};
-	particleDrawData.framesInFlightBuffers = mUniformDescriptorManager.getPipelineDescriptorSSBO();
 	particleDrawData.numVertices = PARTICLE_COUNT;
-	particleDrawData.offset = sizeof(Particle2D) * PARTICLE_COUNT;
+
+	const std::vector<VkBuffer>& buffs = mUniformDescriptorManager.getPipelineDescriptorSSBO();
+	for (const VkBuffer& buff : buffs) 
+	{ 
+		//Offset is 0 despite curr buffer being second binding because prev buffer reuses curr allocation from a previous frame
+		particleDrawData.buffDescriptors_FiF.push_back(
+			{ buff, MAX_FRAMES_IN_FLIGHT == 1 ? sizeof(Particle2D) * PARTICLE_COUNT : 0, sizeof(Particle2D) * PARTICLE_COUNT });
+	}
+
 	mParticleDrawer.setBufferDrawData(particleDrawData);
 
 	//Marks the scene 2 graphics pipeline to depend on the scene 2 compute pipeline because it renders the particles after the 
@@ -231,9 +231,13 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 	}
 
 	mUniformDescriptorManager.addDataToSSBOs(mLogicalDevice, particles.data(),
-		mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 1));
-	mUniformDescriptorManager.addDataToSSBOs(mLogicalDevice, particles.data(),
-		mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 2));
+		mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 2), 0);
+
+	if (MAX_FRAMES_IN_FLIGHT == 1)
+	{
+		mUniformDescriptorManager.addDataToSSBOs(mLogicalDevice, particles.data(),
+			mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 1), 0);
+	}
 
 	return true;
 }
@@ -325,20 +329,20 @@ bool VulkanManager::drawFrame(GLFWwindow* window, float dt)
 
 	if (mCurrScene == 1 && MAX_FRAMES_IN_FLIGHT == 1)
 	{
-		VkDescriptorBufferInfo prevBuff = mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 1)->getBufferInfo();
-		VkDescriptorBufferInfo currBuff = mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 2)->getBufferInfo();
-		mUniformDescriptorManager.setDescriptorSetBufferInfo(1, 1, currBuff);
-		mUniformDescriptorManager.setDescriptorSetBufferInfo(1, 2, prevBuff);
+		VkDescriptorBufferInfo prevBuff = mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 1)->getBufferInfo(0);
+		VkDescriptorBufferInfo currBuff = mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 2)->getBufferInfo(0);
+		mUniformDescriptorManager.setDescriptorSetBufferInfo(1, 1, currBuff, 0);
+		mUniformDescriptorManager.setDescriptorSetBufferInfo(1, 2, prevBuff, 0);
 
 		std::vector<VkWriteDescriptorSet> descriptorWrites = {};
 		for (const UniformBufferDescriptor& buffDes : mUniformDescriptorManager.getDescriptorSetByIndex(1)->getUniformBufferDescriptors())
 		{
-			descriptorWrites.push_back(buffDes.getWriteDescriptorSet(*mUniformDescriptorManager.getDescriptorSetByIndex(1)->getDescriptorSet(0)));
+			descriptorWrites.push_back(buffDes.getWriteDescriptorSet(*mUniformDescriptorManager.getDescriptorSetByIndex(1)->getDescriptorSet(0), 0));
 		}
 
 		for (const UniformImageDescriptor& imgDes : mUniformDescriptorManager.getDescriptorSetByIndex(1)->getUniformImageDescriptors())
 		{
-			descriptorWrites.push_back(imgDes.getWriteDescriptorSet(*mUniformDescriptorManager.getDescriptorSetByIndex(1)->getDescriptorSet(0)));
+			descriptorWrites.push_back(imgDes.getWriteDescriptorSet(*mUniformDescriptorManager.getDescriptorSetByIndex(1)->getDescriptorSet(0), 0));
 		}
 
 		vkUpdateDescriptorSets(mLogicalDevice, static_cast<uint32_t>(descriptorWrites.size()), descriptorWrites.data(), 0, nullptr);

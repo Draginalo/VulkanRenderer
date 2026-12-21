@@ -23,7 +23,7 @@ public:
 	void cleanupBuffers(VkDevice logicalDevice);
 
 	void draw(VkCommandBuffer commandBuffer, uint32_t currFrame) const override;
-	VkBuffer getLastFrameVertexBuffer() const override;
+	std::vector<VkDescriptorBufferInfo> getBufferInfos_FiF() const override;
 
 	const VertexInputData getVertexInputData() const;
 protected:
@@ -34,6 +34,9 @@ protected:
 
 	VertexInputData mVertexInputData{};
 	std::vector<uint32_t> mIndecies;
+
+	VkDeviceSize mVertexBuffSize = 0;
+	VkDeviceSize mVertexBuffOffset = 0;
 
 	//Explicit padding for x86 since struct size is not divisable by 8 in x86
 	#if (defined(_M_IX86) || defined(__i386__))

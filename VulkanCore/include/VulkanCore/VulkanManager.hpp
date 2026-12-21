@@ -223,7 +223,7 @@ private:
 	VkFormat mSwapChainImageFormat{};
 	VkFormat mDepthFormat{};
 
-	const uint32_t MAX_FRAMES_IN_FLIGHT = 1;
+	const uint32_t MAX_FRAMES_IN_FLIGHT = 2;
 	const uint32_t PARTICLE_COUNT = 256000;
 
 	uint32_t mCurrentFrame = 0;
