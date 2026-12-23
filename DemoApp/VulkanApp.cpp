@@ -146,6 +146,7 @@ bool VulkanApp::init(GLFWwindow* window)
 	nextAttachmentData.dstStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
 	nextAttachmentData.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	nextAttachmentData.mipLevels = 1;
+	nextAttachmentData.format = mVM.getSwapChainImageFormat();
 
 	attachmentData.push_back(nextAttachmentData);
 
@@ -165,6 +166,7 @@ bool VulkanApp::init(GLFWwindow* window)
 	nextAttachmentData.dstStageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
 	nextAttachmentData.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
 	nextAttachmentData.mipLevels = 1;
+	nextAttachmentData.format = mDepthFormat;
 
 	attachmentData.push_back(nextAttachmentData);
 
@@ -180,9 +182,8 @@ bool VulkanApp::init(GLFWwindow* window)
 
 	VertexInputData vertexInputInfo = mHouseMesh.getVertexInputData();
 
-	mGraphicsPipelineStorageList[0].createPipeline(mVM.getLogicalDevice(), swapChainExtent, mVM.getSwapChainImageFormat(),
-		mDepthFormat, configValues, vertShader, fragShader, vertexInputInfo, mVM.getSwapChainImageViews(), 
-		mVM.getUsingDynamicRendering());
+	mGraphicsPipelineStorageList[0].createPipeline(mVM.getLogicalDevice(), swapChainExtent, configValues, vertShader, 
+		fragShader, vertexInputInfo, mVM.getSwapChainImageViews(), mVM.getUsingDynamicRendering());
 
 	//Defiens config values for scene 2 graphics pipeline creation
 	configValues = {};
@@ -196,9 +197,8 @@ bool VulkanApp::init(GLFWwindow* window)
 
 	vertexInputInfo = Particle2D::getParticleInputData();
 
-	mGraphicsPipelineStorageList[1].createPipeline(mVM.getLogicalDevice(), swapChainExtent, mVM.getSwapChainImageFormat(),
-		mDepthFormat, configValues, vertShader, fragShader, vertexInputInfo, mVM.getSwapChainImageViews(), 
-		mVM.getUsingDynamicRendering());
+	mGraphicsPipelineStorageList[1].createPipeline(mVM.getLogicalDevice(), swapChainExtent, configValues, vertShader, 
+		fragShader, vertexInputInfo, mVM.getSwapChainImageViews(), mVM.getUsingDynamicRendering());
 
 	//Creates scene 2 compute pipeline
 	mComputePipelineStorageList[0].creatPipeline(mVM.getLogicalDevice(), glm::uvec3(PARTICLE_COUNT, 1, 1), glm::uvec3(256, 1, 1));
@@ -462,6 +462,7 @@ void VulkanApp::handlePipelineChanges()
 		nextAttachmentData.dstStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
 		nextAttachmentData.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 		nextAttachmentData.mipLevels = 1;
+		nextAttachmentData.format = mVM.getSwapChainImageFormat();
 
 		attachmentData.push_back(nextAttachmentData);
 
@@ -481,6 +482,7 @@ void VulkanApp::handlePipelineChanges()
 		nextAttachmentData.dstStageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
 		nextAttachmentData.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
 		nextAttachmentData.mipLevels = 1;
+		nextAttachmentData.format = mDepthFormat;
 
 		attachmentData.push_back(nextAttachmentData);
 
@@ -497,10 +499,10 @@ void VulkanApp::handlePipelineChanges()
 		VkExtent2D swapChainExtent = mVM.getSwapChainExtent();
 		VertexInputData vertexInputInfo = mHouseMesh.getVertexInputData();
 
-		mGraphicsPipelineStorageList[0].createPipeline(mVM.getLogicalDevice(), swapChainExtent, mVM.getSwapChainImageFormat(),
-			mDepthFormat, configValues, vertShader, fragShader, vertexInputInfo, mVM.getSwapChainImageViews(),
-			mVM.getUsingDynamicRendering());
+		mGraphicsPipelineStorageList[0].createPipeline(mVM.getLogicalDevice(), swapChainExtent, configValues, vertShader,
+			fragShader, vertexInputInfo, mVM.getSwapChainImageViews(), mVM.getUsingDynamicRendering());
 
+		//Defiens config values for scene 2 graphics pipeline creation
 		configValues = {};
 		configValues.samples = mVM.getPhysicalDeviceManager().getMsaaSampleCount();
 		configValues.primitiveTopology = VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
@@ -512,9 +514,8 @@ void VulkanApp::handlePipelineChanges()
 
 		vertexInputInfo = Particle2D::getParticleInputData();
 
-		mGraphicsPipelineStorageList[1].createPipeline(mVM.getLogicalDevice(), swapChainExtent, mVM.getSwapChainImageFormat(),
-			mDepthFormat, configValues, vertShader, fragShader, vertexInputInfo, mVM.getSwapChainImageViews(),
-			mVM.getUsingDynamicRendering());
+		mGraphicsPipelineStorageList[1].createPipeline(mVM.getLogicalDevice(), swapChainExtent, configValues, vertShader,
+			fragShader, vertexInputInfo, mVM.getSwapChainImageViews(), mVM.getUsingDynamicRendering());
 
 		mSwitchingRenderMethod = false;
 	}

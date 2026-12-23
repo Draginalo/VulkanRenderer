@@ -26,9 +26,12 @@ struct PipelineAttachmentData
 	VkClearValue             clearValue;
 	VkImageLayout            oldLayout;
 	VkImageLayout            newLayout;
+	VkFormat                 format;
 	VkImageAspectFlags       aspectMask; 
 	uint32_t                 mipLevels = 1;
 	VkBool32				 outputToSwapchain = false;
+
+	uint8_t padding[4];
 };
 
 //Struct to pass the main configurable values when creating the pipeline (rather than moving all the create info 
@@ -50,12 +53,10 @@ public:
 	~GraphicsPipeline() = default;
 	GraphicsPipeline& operator=(const GraphicsPipeline& other) = default;
 
-	bool createPipeline(VkDevice logicalDevice, VkExtent2D viewportExtent, VkFormat colorAttachmentFormat, 
-		VkFormat depthAttachmentFormat, ConfigurablePipelineValues configValues,
+	bool createPipeline(VkDevice logicalDevice, VkExtent2D viewportExtent, ConfigurablePipelineValues configValues,
 		const char* vertShaderFilepath, const char* fragShaderFilepath, VertexInputData vertexInputData, 
 		std::vector<VkImageView> swapChainImageViews, bool usingDynamicRendering);
-	bool createRenderPass(VkDevice logicalDevice, VkFormat colorAttachmentFormat, VkFormat depthAttachmentFormat,
-		VkSampleCountFlagBits samples);
+	bool createRenderPass(VkDevice logicalDevice);
 	bool createPipelineFramebuffers(VkDevice logicalDevice, const std::vector<VkImageView>& swapChainImageViews);
 
 	void cleanupPipeline(VkDevice logicalDevice) override;

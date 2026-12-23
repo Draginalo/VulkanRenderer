@@ -3,8 +3,7 @@
 #include "VulkanCore/Helpers/TextureImageHelpers.hpp"
 #include "VulkanCore/Helpers/BufferHelpers.hpp"
 
-bool GraphicsPipeline::createPipeline(VkDevice logicalDevice, VkExtent2D viewportExtent, VkFormat colorAttachmentFormat,
-	VkFormat depthAttachmentFormat, ConfigurablePipelineValues configValues,
+bool GraphicsPipeline::createPipeline(VkDevice logicalDevice, VkExtent2D viewportExtent, ConfigurablePipelineValues configValues,
 	const char* vertShaderFilepath, const char* fragShaderFilepath, VertexInputData vertexInputData, 
 	std::vector<VkImageView> swapChainImageViews, bool usingDynamicRendering)
 {
@@ -21,7 +20,7 @@ bool GraphicsPipeline::createPipeline(VkDevice logicalDevice, VkExtent2D viewpor
 
 	if (!mDynamicRenderingEnabled)
 	{
-		createRenderPass(logicalDevice, colorAttachmentFormat, depthAttachmentFormat, mMSAA_PipelineSamples);
+		createRenderPass(logicalDevice);
 		
 		createPipelineFramebuffers(logicalDevice, swapChainImageViews);
 	}
@@ -166,11 +165,25 @@ bool GraphicsPipeline::createPipeline(VkDevice logicalDevice, VkExtent2D viewpor
 	blendStateCreateInfo.blendConstants[2] = 0.0f;
 	blendStateCreateInfo.blendConstants[3] = 0.0f;
 
+	std::vector<VkFormat> colorFormats = {};
+	VkFormat depthFormat = {};
+	for (size_t i = 0; i < mAttachments.size(); i++)
+	{
+		if (mAttachments[i].aspectMask & VK_IMAGE_ASPECT_DEPTH_BIT)
+		{
+			depthFormat = mAttachments[i].format;
+		}
+		else
+		{
+			colorFormats.push_back(mAttachments[i].format);
+		}
+	}
+
 	VkPipelineRenderingCreateInfoKHR dynamicPipelineInfo{};
 	dynamicPipelineInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR;
-	dynamicPipelineInfo.colorAttachmentCount = 1;
-	dynamicPipelineInfo.pColorAttachmentFormats = &colorAttachmentFormat;
-	dynamicPipelineInfo.depthAttachmentFormat = depthAttachmentFormat;
+	dynamicPipelineInfo.colorAttachmentCount = static_cast<uint32_t>(colorFormats.size());
+	dynamicPipelineInfo.pColorAttachmentFormats = colorFormats.data();
+	dynamicPipelineInfo.depthAttachmentFormat = depthFormat;
 
 	VkGraphicsPipelineCreateInfo graphicsPipelineCreateInfo{};
 	graphicsPipelineCreateInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
@@ -212,57 +225,74 @@ bool GraphicsPipeline::createPipeline(VkDevice logicalDevice, VkExtent2D viewpor
 	return true;
 }
 
-bool GraphicsPipeline::createRenderPass(VkDevice logicalDevice, VkFormat colorAttachmentFormat, 
-	VkFormat depthAttachmentFormat, VkSampleCountFlagBits samples)
+bool GraphicsPipeline::createRenderPass(VkDevice logicalDevice)
 {
-	VkAttachmentDescription colorAttachment{};
-	colorAttachment.format = colorAttachmentFormat;
-	colorAttachment.samples = samples;
-	colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-	colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-	colorAttachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-	colorAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-	colorAttachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-	colorAttachment.finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-	VkAttachmentDescription depthAttachment{};
-	depthAttachment.format = depthAttachmentFormat;
-	depthAttachment.samples = samples;
-	depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-	depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-	depthAttachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-	depthAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-	depthAttachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-	depthAttachment.finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-
-	VkAttachmentDescription msaaResolveAttachment{};
-	msaaResolveAttachment.format = colorAttachmentFormat;
-	msaaResolveAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
-	msaaResolveAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-	msaaResolveAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-	msaaResolveAttachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-	msaaResolveAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-	msaaResolveAttachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-	msaaResolveAttachment.finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-	VkAttachmentReference colorAttachmentRef{};
-	colorAttachmentRef.attachment = 0;
-	colorAttachmentRef.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
+	std::vector<VkAttachmentDescription> attachmentDescriptions{};
+	std::vector<VkAttachmentReference> colorAttachmentRefs{};
 	VkAttachmentReference depthAttachmentRef{};
-	depthAttachmentRef.attachment = 1;
-	depthAttachmentRef.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-
 	VkAttachmentReference msaaResolveAttachmentRef{};
-	msaaResolveAttachmentRef.attachment = 2;
-	msaaResolveAttachmentRef.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+	VkAttachmentDescription currAttachmentDescription = {};
+	VkAttachmentReference currAttachmentRef{};
+	int resolveAttachmentSrcIndex = -1;
+
+	for (size_t i = 0; i < mAttachments.size(); i++)
+	{
+		currAttachmentDescription.format = mAttachments[i].format;
+		currAttachmentDescription.samples = mMSAA_PipelineSamples;
+		currAttachmentDescription.loadOp = mAttachments[i].loadOp;
+		currAttachmentDescription.storeOp = mAttachments[i].storeOp;
+		currAttachmentDescription.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+		currAttachmentDescription.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+		currAttachmentDescription.initialLayout = mAttachments[i].oldLayout;
+		currAttachmentDescription.finalLayout = mAttachments[i].newLayout;
+
+		attachmentDescriptions.push_back(currAttachmentDescription);
+
+		currAttachmentRef.attachment = static_cast<uint32_t>(i);
+		currAttachmentRef.layout = mAttachments[i].imageLayout;
+
+		if (mAttachments[i].aspectMask & VK_IMAGE_ASPECT_DEPTH_BIT)
+		{
+			depthAttachmentRef = currAttachmentRef;
+		}
+		else
+		{
+			if (mAttachments[i].outputToSwapchain)
+			{
+				if (mMSAA_PipelineSamples != VK_SAMPLE_COUNT_1_BIT)
+				{
+					resolveAttachmentSrcIndex = (int)i;
+				}
+			}
+
+			colorAttachmentRefs.push_back(currAttachmentRef);
+		}
+	}
+
+	if (resolveAttachmentSrcIndex != -1)
+	{
+		currAttachmentDescription.format = mAttachments[(size_t)resolveAttachmentSrcIndex].format;
+		currAttachmentDescription.samples = VK_SAMPLE_COUNT_1_BIT;
+		currAttachmentDescription.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+		currAttachmentDescription.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+		currAttachmentDescription.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+		currAttachmentDescription.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+		currAttachmentDescription.initialLayout = mAttachments[(size_t)resolveAttachmentSrcIndex].oldLayout;
+		currAttachmentDescription.finalLayout = mAttachments[(size_t)resolveAttachmentSrcIndex].newLayout;
+
+		attachmentDescriptions.push_back(currAttachmentDescription);
+
+		msaaResolveAttachmentRef.attachment = static_cast<uint32_t>(attachmentDescriptions.size() - 1);
+		msaaResolveAttachmentRef.layout = mAttachments[(size_t)resolveAttachmentSrcIndex].imageLayout;
+	}
 
 	VkSubpassDescription subPassDescription{};
 	subPassDescription.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-	subPassDescription.colorAttachmentCount = 1;
-	subPassDescription.pColorAttachments = &colorAttachmentRef;
+	subPassDescription.colorAttachmentCount = static_cast<uint32_t>(colorAttachmentRefs.size());
+	subPassDescription.pColorAttachments = colorAttachmentRefs.data();
 	subPassDescription.pDepthStencilAttachment = &depthAttachmentRef;
-	subPassDescription.pResolveAttachments = &msaaResolveAttachmentRef;
+	subPassDescription.pResolveAttachments = resolveAttachmentSrcIndex != -1 ? &msaaResolveAttachmentRef : VK_NULL_HANDLE;
 
 	//Dependencies to only allow image transitions to happen after the image has been retreived
 	VkSubpassDependency subPassDepedency{};
@@ -273,11 +303,10 @@ bool GraphicsPipeline::createRenderPass(VkDevice logicalDevice, VkFormat colorAt
 	subPassDepedency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
 	subPassDepedency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
 
-	std::array<VkAttachmentDescription, 3> attachments = { colorAttachment, depthAttachment, msaaResolveAttachment };
 	VkRenderPassCreateInfo renderPassCreateInfo{};
 	renderPassCreateInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-	renderPassCreateInfo.attachmentCount = static_cast<uint32_t>(attachments.size());
-	renderPassCreateInfo.pAttachments = attachments.data();
+	renderPassCreateInfo.attachmentCount = static_cast<uint32_t>(attachmentDescriptions.size());
+	renderPassCreateInfo.pAttachments = attachmentDescriptions.data();
 	renderPassCreateInfo.subpassCount = 1;
 	renderPassCreateInfo.pSubpasses = &subPassDescription;
 	renderPassCreateInfo.dependencyCount = 1;
@@ -295,14 +324,21 @@ bool GraphicsPipeline::createRenderPass(VkDevice logicalDevice, VkFormat colorAt
 bool GraphicsPipeline::createPipelineFramebuffers(VkDevice logicalDevice, const std::vector<VkImageView>& swapChainImageViews)
 {
 	std::vector<VkImageView> attachmentViews = {};
-	for (const PipelineAttachmentData& attachmentData : mAttachments)
+	int outputIndex = -1;
+	for (size_t i = 0; i < mAttachments.size(); i++)
 	{
-		attachmentViews.push_back(attachmentData.imageView);
+		if (mAttachments[i].outputToSwapchain) { outputIndex = (int)i; }
+		attachmentViews.push_back(mAttachments[i].imageView);
 	}
 
-	attachmentViews.push_back(VK_NULL_HANDLE);
+	//TODO: Refactor this so that there does not have to be an output to swapchain attachment
+	if (outputIndex == -1 || mMSAA_PipelineSamples != VK_SAMPLE_COUNT_1_BIT)
+	{
+		attachmentViews.push_back(VK_NULL_HANDLE);
+		outputIndex = (int)attachmentViews.size() - 1;
+	}
 
-	return createFramebuffers(logicalDevice, swapChainImageViews, attachmentViews, (uint32_t)(attachmentViews.size() - 1), mRenderExtent,
+	return createFramebuffers(logicalDevice, swapChainImageViews, attachmentViews, (uint32_t)(outputIndex), mRenderExtent,
 		mFramebuffers, mRenderPass);
 }
 
