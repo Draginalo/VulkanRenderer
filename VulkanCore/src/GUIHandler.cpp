@@ -145,9 +145,9 @@ bool GUIHandler::createGUIRenderPassData(VkDevice logicalDevice, VkFormat colorF
 		return false;
 	}
 
-	std::array<VkImageView, 1> attachments = { VK_NULL_HANDLE };
-	return createFramebuffers(logicalDevice, swapChainImageViews, attachments.data(), (uint32_t)attachments.size(),
-		0, renderExtent, mImGUIFramebuffers, mImGUIRenderPass);
+	std::vector<VkImageView> attachmentViews = { VK_NULL_HANDLE };
+	return createFramebuffers(logicalDevice, swapChainImageViews, attachmentViews, 0, renderExtent, mImGUIFramebuffers, 
+		mImGUIRenderPass);
 }
 
 void GUIHandler::reloadGUI(GLFWwindow* window, const VulkanManager* vulkanManager)
@@ -165,9 +165,8 @@ void GUIHandler::changeGUIRenderExtent(VkExtent2D extent, VkDevice logicalDevice
 
 	mImGUIFramebuffers.clear();
 
-	std::array<VkImageView, 1> attachments = { VK_NULL_HANDLE };
-    createFramebuffers(logicalDevice, swapChainImageViews, attachments.data(), (uint32_t)attachments.size(),
-		0, extent, mImGUIFramebuffers, mImGUIRenderPass);
+	std::vector<VkImageView> attachmentViews = { VK_NULL_HANDLE };
+	createFramebuffers(logicalDevice, swapChainImageViews, attachmentViews, 0, extent, mImGUIFramebuffers, mImGUIRenderPass);
 }
 
 void GUIHandler::shutDownGUI()

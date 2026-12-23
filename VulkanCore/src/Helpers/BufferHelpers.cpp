@@ -61,25 +61,24 @@ bool copyBuffer(VkDevice logicalDevice, VkBuffer srcBuffer, VkBuffer dstBuffer, 
 	return true;
 }
 
-bool createFramebuffers(VkDevice logicalDevice, const std::vector<VkImageView> swapChainImageViews,
-	VkImageView* attachments, uint32_t attachmentCount, uint32_t swapChainAttachmentIndex,
+bool createFramebuffers(VkDevice logicalDevice, const std::vector<VkImageView>& swapChainImageViews,
+	std::vector<VkImageView>& attachments, uint32_t swapChainAttachmentIndex,
 	VkExtent2D extent, std::vector<VkFramebuffer>& framebuffers, VkRenderPass renderPass)
 {
 	if (renderPass == VK_NULL_HANDLE) { return false; }
+	size_t frames = swapChainImageViews.size();
 
-	size_t imageViewCount = swapChainImageViews.size();
+	framebuffers.resize(frames);
 
-	framebuffers.resize(imageViewCount);
-
-	for (size_t i = 0; i < imageViewCount; i++)
+	for (size_t i = 0; i < frames; i++)
 	{
 		attachments[swapChainAttachmentIndex] = swapChainImageViews[i];
 
 		VkFramebufferCreateInfo framebufferInfo{};
 		framebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
 		framebufferInfo.renderPass = renderPass;
-		framebufferInfo.attachmentCount = attachmentCount;
-		framebufferInfo.pAttachments = attachments;
+		framebufferInfo.attachmentCount = static_cast<uint32_t>(attachments.size());
+		framebufferInfo.pAttachments = attachments.data();
 		framebufferInfo.width = extent.width;
 		framebufferInfo.height = extent.height;
 		framebufferInfo.layers = 1;

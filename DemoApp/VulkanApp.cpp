@@ -128,15 +128,52 @@ bool VulkanApp::init(GLFWwindow* window)
 	ComputePipeline& scene2ComputePipeline = mComputePipelineStorageList.back();
 	scene2ComputePipeline.setPipelineDescriptorSets({ mVM.getUniformDescriptorManager().getDescriptorSetByIndex(1) });
 
+	std::vector<PipelineAttachmentData> attachmentData = {};
+
+	PipelineAttachmentData nextAttachmentData = {};
+	nextAttachmentData.outputToSwapchain = true;
+	nextAttachmentData.image = mMSAA_ColorImage;
+	nextAttachmentData.imageView = mMSAA_ColorImageView;
+	nextAttachmentData.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+	nextAttachmentData.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+	nextAttachmentData.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	nextAttachmentData.clearValue = { {{0.0f, 0.0f, 0.0f, 1.0f}} };
+	nextAttachmentData.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	nextAttachmentData.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+	nextAttachmentData.srcAccessMask = VK_ACCESS_2_NONE;
+	nextAttachmentData.dstAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT;
+	nextAttachmentData.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+	nextAttachmentData.dstStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+	nextAttachmentData.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	nextAttachmentData.mipLevels = 1;
+
+	attachmentData.push_back(nextAttachmentData);
+
+	nextAttachmentData = {};
+	nextAttachmentData.image = mDepthImage;
+	nextAttachmentData.imageView = mDepthImageView;
+	nextAttachmentData.clearValue = { {{ 1.0f, 0 }} };
+	nextAttachmentData.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+	nextAttachmentData.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	nextAttachmentData.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+	nextAttachmentData.resolveImageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+	nextAttachmentData.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	nextAttachmentData.newLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+	nextAttachmentData.srcAccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+	nextAttachmentData.dstAccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+	nextAttachmentData.srcStageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+	nextAttachmentData.dstStageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+	nextAttachmentData.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+	nextAttachmentData.mipLevels = 1;
+
+	attachmentData.push_back(nextAttachmentData);
+
 	//Defiens config values for scene 1 graphics pipeline creation, including shaders and the vertex input data for the vertex shader
 	ConfigurablePipelineValues configValues{};
 	configValues.samples = mVM.getPhysicalDeviceManager().getMsaaSampleCount();
 	configValues.primitiveTopology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 	configValues.depthWriteEnabled = true;
-	configValues.targetDepthImage = mDepthImage;
-	configValues.targetDepthImageView = mDepthImageView;
-	configValues.targetMSAA_Image = mMSAA_ColorImage;
-	configValues.targetMSAA_ImageView = mMSAA_ColorImageView;
+	configValues.attachmentData = attachmentData;
 
 	const char* vertShader = "Assets/Shaders/ByteEncoded/RenderModel_VS.spv";
 	const char* fragShader = "Assets/Shaders/ByteEncoded/RenderModel_FS.spv";
@@ -152,10 +189,7 @@ bool VulkanApp::init(GLFWwindow* window)
 	configValues.samples = mVM.getPhysicalDeviceManager().getMsaaSampleCount();
 	configValues.primitiveTopology = VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
 	configValues.depthWriteEnabled = false;
-	configValues.targetDepthImage = mDepthImage;
-	configValues.targetDepthImageView = mDepthImageView;
-	configValues.targetMSAA_Image = mMSAA_ColorImage;
-	configValues.targetMSAA_ImageView = mMSAA_ColorImageView;
+	configValues.attachmentData = attachmentData;
 
 	vertShader = "Assets/Shaders/ByteEncoded/RenderParticles_VS.spv";
 	fragShader = "Assets/Shaders/ByteEncoded/RenderParticles_FS.spv";
@@ -356,19 +390,15 @@ bool VulkanApp::drawFrame(float dt)
 
 		mVM.createImageResources(imageCreateInfo, VK_IMAGE_ASPECT_COLOR_BIT, mMSAA_ColorImage, mMSAA_ColorImageView, mMSAA_ColorhMemory);
 
+
 		for (GraphicsPipeline& graphicsPipeline : mGraphicsPipelineStorageList)
 		{
 			graphicsPipeline.updateRenderExtents(swapChainExtent);
+			graphicsPipeline.updateAttachmentImages({ mMSAA_ColorImage, mDepthImage }, { mMSAA_ColorImageView, mDepthImageView });
 
 			if (!mVM.getUsingDynamicRendering())
 			{
-				std::array<VkImageView, 3> attachments = { mMSAA_ColorImageView, mDepthImageView, VK_NULL_HANDLE };
-				graphicsPipeline.createPipelineFramebuffers(mVM.getLogicalDevice(), mVM.getSwapChainImageViews(), attachments.data(),
-					(uint32_t)attachments.size(), 2);
-			}
-			else
-			{
-				graphicsPipeline.updateAttachments(mDepthImageView, mDepthImage, mMSAA_ColorImageView, mMSAA_ColorImage);
+				graphicsPipeline.createPipelineFramebuffers(mVM.getLogicalDevice(), mVM.getSwapChainImageViews());
 			}
 		}
 	}
@@ -414,15 +444,52 @@ void VulkanApp::handlePipelineChanges()
 			vkDestroyPipelineLayout(mVM.getLogicalDevice(), graphicsPipeline.getPipelineLayout(), nullptr);
 		}
 
-		//TODO: Store pipeline create data in the class and then just call create again instead of having to pass config values again
+		std::vector<PipelineAttachmentData> attachmentData = {};
+
+		PipelineAttachmentData nextAttachmentData = {};
+		nextAttachmentData.outputToSwapchain = true;
+		nextAttachmentData.image = mMSAA_ColorImage;
+		nextAttachmentData.imageView = mMSAA_ColorImageView;
+		nextAttachmentData.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		nextAttachmentData.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+		nextAttachmentData.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+		nextAttachmentData.clearValue = { {{0.0f, 0.0f, 0.0f, 1.0f}} };
+		nextAttachmentData.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		nextAttachmentData.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		nextAttachmentData.srcAccessMask = VK_ACCESS_2_NONE;
+		nextAttachmentData.dstAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT;
+		nextAttachmentData.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+		nextAttachmentData.dstStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+		nextAttachmentData.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		nextAttachmentData.mipLevels = 1;
+
+		attachmentData.push_back(nextAttachmentData);
+
+		nextAttachmentData = {};
+		nextAttachmentData.image = mDepthImage;
+		nextAttachmentData.imageView = mDepthImageView;
+		nextAttachmentData.clearValue = { {{ 1.0f, 0 }} };
+		nextAttachmentData.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+		nextAttachmentData.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+		nextAttachmentData.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+		nextAttachmentData.resolveImageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+		nextAttachmentData.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		nextAttachmentData.newLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+		nextAttachmentData.srcAccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+		nextAttachmentData.dstAccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+		nextAttachmentData.srcStageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+		nextAttachmentData.dstStageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+		nextAttachmentData.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+		nextAttachmentData.mipLevels = 1;
+
+		attachmentData.push_back(nextAttachmentData);
+
+		//Defiens config values for scene 1 graphics pipeline creation, including shaders and the vertex input data for the vertex shader
 		ConfigurablePipelineValues configValues{};
 		configValues.samples = mVM.getPhysicalDeviceManager().getMsaaSampleCount();
 		configValues.primitiveTopology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 		configValues.depthWriteEnabled = true;
-		configValues.targetDepthImage = mDepthImage;
-		configValues.targetDepthImageView = mDepthImageView;
-		configValues.targetMSAA_Image = mMSAA_ColorImage;
-		configValues.targetMSAA_ImageView = mMSAA_ColorImageView;
+		configValues.attachmentData = attachmentData;
 
 		const char* vertShader = "Assets/Shaders/ByteEncoded/RenderModel_VS.spv";
 		const char* fragShader = "Assets/Shaders/ByteEncoded/RenderModel_FS.spv";
@@ -438,10 +505,7 @@ void VulkanApp::handlePipelineChanges()
 		configValues.samples = mVM.getPhysicalDeviceManager().getMsaaSampleCount();
 		configValues.primitiveTopology = VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
 		configValues.depthWriteEnabled = false;
-		configValues.targetDepthImage = mDepthImage;
-		configValues.targetDepthImageView = mDepthImageView;
-		configValues.targetMSAA_Image = mMSAA_ColorImage;
-		configValues.targetMSAA_ImageView = mMSAA_ColorImageView;
+		configValues.attachmentData = attachmentData;
 
 		vertShader = "Assets/Shaders/ByteEncoded/RenderParticles_VS.spv";
 		fragShader = "Assets/Shaders/ByteEncoded/RenderParticles_FS.spv";

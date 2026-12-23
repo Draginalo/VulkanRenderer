@@ -8,13 +8,33 @@
 #include <fstream>
 #include <vector>
 
+
+struct PipelineAttachmentData
+{
+	VkImage                  image;
+	VkImageView              imageView;
+	VkImageView              resolveImageView;
+	VkAccessFlags2           srcAccessMask;
+	VkAccessFlags2           dstAccessMask;
+	VkPipelineStageFlags2    srcStageMask;
+	VkPipelineStageFlags2    dstStageMask;
+	VkImageLayout            imageLayout;
+	VkResolveModeFlagBits    resolveMode;
+	VkImageLayout            resolveImageLayout;
+	VkAttachmentLoadOp       loadOp;
+	VkAttachmentStoreOp      storeOp;
+	VkClearValue             clearValue;
+	VkImageLayout            oldLayout;
+	VkImageLayout            newLayout;
+	VkImageAspectFlags       aspectMask; 
+	uint32_t                 mipLevels = 1;
+	VkBool32				 outputToSwapchain = false;
+};
+
 //Struct to pass the main configurable values when creating the pipeline (rather than moving all the create info 
 // structs as parameters). Might need to refactor to have a better way of creating different pipelines
 struct ConfigurablePipelineValues {
-	VkImageView targetDepthImageView;
-	VkImage targetDepthImage;
-	VkImageView targetMSAA_ImageView;
-	VkImage targetMSAA_Image;
+	std::vector<PipelineAttachmentData> attachmentData;
 
 	VkPrimitiveTopology primitiveTopology;
 	VkBool32 depthWriteEnabled;
@@ -36,8 +56,7 @@ public:
 		std::vector<VkImageView> swapChainImageViews, bool usingDynamicRendering);
 	bool createRenderPass(VkDevice logicalDevice, VkFormat colorAttachmentFormat, VkFormat depthAttachmentFormat,
 		VkSampleCountFlagBits samples);
-	bool createPipelineFramebuffers(VkDevice logicalDevice, const std::vector<VkImageView> swapChainImageViews,
-		VkImageView* attachments, uint32_t attachmentCount, uint32_t swapChainAttachmentIndex);
+	bool createPipelineFramebuffers(VkDevice logicalDevice, const std::vector<VkImageView>& swapChainImageViews);
 
 	void cleanupPipeline(VkDevice logicalDevice) override;
 	void cleanupRenderPass(VkDevice logicalDevice);
@@ -58,20 +77,12 @@ public:
 		void (__stdcall *fpCmdEndRenderingKHR)(VkCommandBuffer)) override;
 
 	void updateRenderExtents(VkExtent2D newExtents);
-
-	//TODO: Refactor this to have a generic vector of attachments instead of hardcoded specifics
-	void updateAttachments(VkImageView targetDepthImageView, VkImage targetDepthImage, VkImageView targetMSAA_ImageView,
-		VkImage targetMSAA_Image);
+	void updateAttachmentImages(std::vector<VkImage> newImages, std::vector<VkImageView> newImageViews);
 
 private:
 	VkRenderPass mRenderPass = VK_NULL_HANDLE;
 
-	VkImageView mDepthImageView = VK_NULL_HANDLE;
-	VkImage mDepthImage = VK_NULL_HANDLE;
-
-	VkImageView mMSAA_ImageView = VK_NULL_HANDLE;
-	VkImage mMSAA_Image = VK_NULL_HANDLE;
-
+	std::vector<PipelineAttachmentData> mAttachments;
 	std::vector<VkFramebuffer> mFramebuffers;
 
 	VkExtent2D mRenderExtent = {};
