@@ -62,22 +62,43 @@ struct SceneData
 
 class VulkanManager {
 public:
-	bool initVulkan(GLFWwindow* window);
-	bool drawFrame(GLFWwindow* window, float dt);
+	enum DrawResult
+	{
+		SUCCESS,
+		FAILED,
+		NEED_TO_RELOAD
+	};
+
+	using UpdateGUICallback = std::function<void()>;
+
+	bool initVulkan(GLFWwindow* window, uint32_t maxFramesInFlight);
+	DrawResult drawFrame();
 	void markFramebuffersResized();
-	void updateGUI();
+	bool createImageResources(const VkImageCreateInfo& imageCreateInfo, VkImageAspectFlags aspectFlags, VkImage& image, 
+		VkImageView& imageView, VkDeviceMemory& imageMemory);
+	bool createTextureResources(const char* path, VkImage& textureImage, VkImageView& textureImageView, VkSampler& textureSampler,
+		VkDeviceMemory& textureImageMemory);
+	VkFormat findDepthFormat();
+	bool loadMeshFromFile(const char* path, Mesh& mesh);
+	bool loadDescriptorSets(const std::vector<AddDescriptorSetData>& descriptorSetsData, uint32_t framesInFlight);
+	void setUpdateGUICallback(UpdateGUICallback callback);
 
 	//Getters
 	VkInstance getInstance() const;
 	VkDevice getLogicalDevice() const;
 	VkSurfaceKHR getSurface() const;
+	UniformDescriptorManager& getUniformDescriptorManager(); //DEV GET RID OF THIS LATER
+	RenderGraph& getRenderGraph(); //TODO: Look into adding a better way to avoid this non const return
 	const PhysicalDeviceManager& getPhysicalDeviceManager() const;
+	VkPhysicalDevice getPhysicalDevice() const;
 	VkFormat getSwapChainImageFormat() const;
 	const VkExtent2D getSwapChainExtent() const;
 	const std::vector<VkImageView>& VulkanManager::getSwapChainImageViews() const;
-	VkFormat getDepthFormat() const;
 	VkQueue getGraphicsQueue() const;
 	bool getUsingDynamicRendering() const;
+	void setUsingDynamicRendering(bool usingDynamicRendering);
+
+	//DEV GET RID OF THIS LATER
 
 	VulkanManager() = default;
 	VulkanManager(const VulkanManager&) = default;
@@ -105,7 +126,6 @@ private:
 	//Physical device querying
 	VkFormat findSupportedFormat(const std::vector<VkFormat>& candidates, VkImageTiling tiling, 
 		VkFormatFeatureFlags features) const;
-	VkFormat findDepthFormat();
 	bool hasStencilComponent(VkFormat format);
 
 	//Logical device
@@ -116,30 +136,20 @@ private:
 	VkPresentModeKHR chooseSwapPresentMode(const std::vector<VkPresentModeKHR> availablePresentModes);
 	VkExtent2D chooseSwapExtent(const VkSurfaceCapabilitiesKHR& capabilities, GLFWwindow* window);
 	bool createSwapChain(GLFWwindow* window);
-	bool recreateSwapChain(GLFWwindow* window);
-	void cleanupSwapChain();
-
-	//Image creation
 	bool createSwapChainImageViews();
-	bool createDepthResources();
-	bool createMSAA_ColorResources();
+	bool recreateSwapChain();
+	void cleanupSwapChain();
+	
 
 	//Command buffers
 	bool createCommandPool();
-	bool createCommandBuffers();
+	bool createCommandBuffers_FiF();
 
 	//Syncronization
 	void handleInjectPipelineMemoryBarriers(VkCommandBuffer commandBuffer, Pipeline* sourcePipeline);
 	bool createSyncObjects();
 
-	//Misc
-	void handlePipelineChanges(GLFWwindow* window);
-
-	ModelViewProjectionUniformObject mMVP_UniformObject{};
-
 	UniformDescriptorManager mUniformDescriptorManager{};
-
-	Mesh3D mHouseMesh{};
 
 	PhysicalDeviceManager mPhysicalDeviceManager;
 
@@ -147,43 +157,12 @@ private:
 
 	GUIHandler mGUIHandler;
 
-	//Main depth attachment data
-	VkImage mDepthImage = VK_NULL_HANDLE;
-	VkDeviceMemory mDepthMemory = VK_NULL_HANDLE;
-	VkImageView mDepthImageView = VK_NULL_HANDLE;
-
-	//Main color attachment for MSAA
-	VkImage mMSAA_ColorImage = VK_NULL_HANDLE;
-	VkDeviceMemory mMSAA_ColorhMemory = VK_NULL_HANDLE;
-	VkImageView mMSAA_ColorImageView = VK_NULL_HANDLE;
-
 	VkCommandPool mCommandPool = VK_NULL_HANDLE;
 
 	VkSurfaceKHR mSurface = VK_NULL_HANDLE;
 	VkSwapchainKHR mSwapChain = VK_NULL_HANDLE;
 
-	//Main texture image data
-	VkImage mTextureImage = VK_NULL_HANDLE;
-	VkImageView mTextureImageView = VK_NULL_HANDLE;
-	VkDeviceMemory mTextureMemory = VK_NULL_HANDLE;
-	VkSampler mTextureSampler = VK_NULL_HANDLE;
-
-	BufferDrawer mParticleDrawer{};
-
 	RenderGraph mActiveRenderGraph{};
-
-	SceneData mSelectedScene{};
-
-	GameObject mHouseGameObject{};
-	Material mHouseMat{};
-	Material mParticlesMat{};
-	Material mComputeParticlesMat{};
-
-	//Scene data for managing which scenes to render
-	std::vector<SceneData> mScenes{};
-
-	std::vector<GraphicsPipeline> mGraphicsPipelineStorageList{};
-	std::vector<ComputePipeline> mComputePipelineStorageList{};
 
 	//Rendering semaphores and fences
 	std::vector<VkSemaphore> mImageAvailableSemaphores{};
@@ -218,30 +197,25 @@ private:
 	void(__stdcall* fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*) {};
 	void(__stdcall* fpCmdEndRenderingKHR)(VkCommandBuffer) {};
 	void(__stdcall* fpCmdPipelineBarrier2)(VkCommandBuffer, const VkDependencyInfo*) {};
+	UpdateGUICallback mUpdateGUICallback;
+
+	GLFWwindow* mpWindow = nullptr;
 
 	VkExtent2D mSwapChainImageExtent{};
 	VkFormat mSwapChainImageFormat{};
-	VkFormat mDepthFormat{};
 
-	const uint32_t MAX_FRAMES_IN_FLIGHT = 2;
-	const uint32_t PARTICLE_COUNT = 256000;
+	uint32_t mMaxFramesInFlight;
 
 	uint32_t mCurrentFrame = 0;
-	uint32_t mCurrScene = 0;
-
-	DeltaTimeUniformObject mDtUniformObject{};
 
 	bool mRenderingParticles = true;
 	bool mFramebuffersResized = false;
-	bool mSwapScenesTriggered = false;
-	bool mSwitchingRenderMethod = false;
-	bool mUsingDynamicRenderingForGUI = true; //For ImGui display, to not imediately switch with the one for logic while still rendering
 	bool mUsingDynamicRendering = true;
 
 	//Extra padding for x64 since x64 does not align to 16 but x86 does
 	#if defined(_WIN64) || defined(__x86_64__)
 		#if (defined(_DEBUG))
-		uint8_t padding[6]{};
+		uint8_t padding[1]{};
 		#else
 			uint8_t padding[6]{}; //Contributed by RenderGraph vector member
 		#endif

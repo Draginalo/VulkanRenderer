@@ -14,6 +14,7 @@ public:
 	bool createGUIRenderPassData(VkDevice logicalDevice, VkFormat colorFormat, VkExtent2D renderExtent,
 		const std::vector<VkImageView>& swapChainImageViews);
 	void reloadGUI(GLFWwindow* window, const VulkanManager* vulkanManager);
+	void changeGUIRenderExtent(VkExtent2D extent, VkDevice logicalDevice, const std::vector<VkImageView>& swapChainImageViews);
 	void shutDownGUI();
 	void cleanupGUI();
 

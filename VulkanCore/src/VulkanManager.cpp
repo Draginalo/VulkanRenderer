@@ -3,16 +3,18 @@
 #include "VulkanCore/UniformDescriptorHandlers/UniformDescriptors/UniformBufferDescriptor.hpp"
 #include "VulkanCore/UniformDescriptorHandlers/UniformDescriptors/UniformImageDescriptor.hpp"
 #include "VulkanCore/Helpers/TextureImageHelpers.hpp"
+#include "VulkanCore/Helpers/ModelHelpers.hpp"
 
-#include <random>
-
-bool VulkanManager::initVulkan(GLFWwindow* window)
+bool VulkanManager::initVulkan(GLFWwindow* window, uint32_t maxFramesInFlight)
 {
 	std::cout << "\nInitializing Vulkan" << std::endl;
 
 	//Window set up
 	glfwSetWindowUserPointer(window, this);
 	glfwSetFramebufferSizeCallback(window, framebufferResizeCallback);
+
+	mpWindow = window;
+	mMaxFramesInFlight = maxFramesInFlight;
 
 	//Vulkan set up
 	createInstance();
@@ -22,225 +24,15 @@ bool VulkanManager::initVulkan(GLFWwindow* window)
 	createLogicalDevice();
 	createSwapChain(window);
 	createCommandPool();
-	createCommandBuffers();
+	createCommandBuffers_FiF();
 
 	mGUIHandler.init(window, this);
-
-	//Creates global color and depth attachments
-	createDepthResources();
-	createMSAA_ColorResources();
 
 	//Creates synchronization objects and adds extension function pointers
 	createSyncObjects();
 	registerExtensionFunctions(mInstance);
 
-	//Loads texture for model (TODO: Combine this with model loading in a dedicated model loader to save the texture and model in a 
-	// storage list somewhere lfor assigning pointers to those assets)
-	uint32_t texMipLevels = 0;
-	createTextureImage(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), mTextureImage, mTextureMemory,
-		mCommandPool, mGraphicsQueue, "Assets/Models/Room/room.png", texMipLevels);
-
-	if (!createImageView(mLogicalDevice, mTextureImage, &mTextureImageView, VK_FORMAT_R8G8B8A8_SRGB,
-		VK_IMAGE_ASPECT_COLOR_BIT, texMipLevels) != VK_SUCCESS)
-	{
-		std::cout << "\nFailed to create texture image view..." << std::endl;
-		return false;
-	}
-
-	//Creates texture sampler for mesh
-	createTextureSampler(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), &mTextureSampler);
-
-	//Creates the house mesh
-	mHouseMesh.createVertexDataFromModel(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(),
-		mCommandPool, mGraphicsQueue, "Assets/Models/Room/room.obj");
-
-	////Manual defining of the uniform descriptors for the pipelines to be used
-
-	std::vector<UniformBufferDescriptor> scene1BuffDescriptors;
-
-	//Defines model view projection uniform for the model in scene 1.
-	// TODO: Make the VP part into a global uniform and then add a push constant for the model matrix of each model/GameObject
-	UniformBufferDescriptor mvpDescriptor = UniformBufferDescriptor(0, VK_SHADER_STAGE_VERTEX_BIT, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 
-		MAX_FRAMES_IN_FLIGHT, true, sizeof(ModelViewProjectionUniformObject), &mMVP_UniformObject);
-	scene1BuffDescriptors.push_back(mvpDescriptor);
-
-
-	//Defines texture uniform descriptor for base material of the pipeline that will render the model
-	std::vector<UniformImageDescriptor> scene1Material_ImgDescriptors;
-
-	VkDescriptorImageInfo imageInfo{};
-	imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-	imageInfo.imageView = mTextureImageView;
-	imageInfo.sampler = mTextureSampler;
-
-	UniformImageDescriptor meshMaterialTextureDescriptor{};
-	meshMaterialTextureDescriptor.setImageInfo(imageInfo);
-	meshMaterialTextureDescriptor.setDstBinding(1);
-	scene1Material_ImgDescriptors.push_back(meshMaterialTextureDescriptor);
-
-	std::vector<UniformBufferDescriptor> scene2BuffComputeDescriptors;
-
-	//Defines the uniform descriptor for delta time for the compute scene
-	UniformBufferDescriptor dtDescriptor = UniformBufferDescriptor(0, VK_SHADER_STAGE_COMPUTE_BIT, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, MAX_FRAMES_IN_FLIGHT,
-		true, sizeof(DeltaTimeUniformObject), &mDtUniformObject);
-	scene2BuffComputeDescriptors.push_back(dtDescriptor);
-
-	//Defines the descriptor for the previous compute particle data
-	UniformBufferDescriptor prevParticleDescriptor{};
-	if (MAX_FRAMES_IN_FLIGHT == 1)
-	{
-		prevParticleDescriptor = UniformBufferDescriptor(1, VK_SHADER_STAGE_COMPUTE_BIT,
-			VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, MAX_FRAMES_IN_FLIGHT, true, sizeof(Particle2D) * PARTICLE_COUNT);
-	}
-	else
-	{
-		prevParticleDescriptor = UniformBufferDescriptor(1, VK_SHADER_STAGE_COMPUTE_BIT,
-			VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, MAX_FRAMES_IN_FLIGHT, true, sizeof(Particle2D) * PARTICLE_COUNT, nullptr, true);
-	}
-
-	scene2BuffComputeDescriptors.push_back(prevParticleDescriptor);
-
-	//Defines the descriptor for the current particle data
-	UniformBufferDescriptor currParticleDescriptor = UniformBufferDescriptor(2, VK_SHADER_STAGE_COMPUTE_BIT,
-		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, MAX_FRAMES_IN_FLIGHT, true, sizeof(Particle2D) * PARTICLE_COUNT);
-	scene2BuffComputeDescriptors.push_back(currParticleDescriptor);
-
-	//TODO: Need to fix issue where pipeline references to desciptor sets become dangling references if a 
-	// descriptor set is added (all descriptor sets need to be added before references are to be set)
-	mUniformDescriptorManager.addDescriptorSet(scene1BuffDescriptors, scene1Material_ImgDescriptors);
-	mUniformDescriptorManager.addDescriptorSet(scene2BuffComputeDescriptors, {});
-
-	//Creates scene 1 graphics pipeline and saves it as a pointer to load and create it's data
-	mGraphicsPipelineStorageList.push_back({});
-	GraphicsPipeline& scene1GraphicsPipeline = mGraphicsPipelineStorageList.back();
-
-	scene1GraphicsPipeline.setPipelineDescriptorSets({ mUniformDescriptorManager.getDescriptorSetByIndex(0) });
-
-	//Creates scene 2 graphics pipeline and saves it as a pointer to load and create it's data
-	mGraphicsPipelineStorageList.push_back({});
-
-	//Creates scene 2 compute pipeline and saves it as a pointer to load and create it's data
-	mComputePipelineStorageList.push_back({});
-	ComputePipeline& scene2ComputePipeline = mComputePipelineStorageList.back();
-	scene2ComputePipeline.setPipelineDescriptorSets({ mUniformDescriptorManager.getDescriptorSetByIndex(1) });
-
-	//Creates the descriptor pool and descriptor sets for all the pipelines to be created
-	mUniformDescriptorManager.createDescriptorPool(mLogicalDevice, MAX_FRAMES_IN_FLIGHT);
-	mUniformDescriptorManager.createDescriptorSets(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), MAX_FRAMES_IN_FLIGHT);
-
-	//Defiens config values for scene 1 graphics pipeline creation, including shaders and the vertex input data for the vertex shader
-	ConfigurablePipelineValues configValues{};
-	configValues.samples = mPhysicalDeviceManager.getMsaaSampleCount();
-	configValues.primitiveTopology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-	configValues.depthWriteEnabled = true;
-	configValues.targetDepthImage = mDepthImage;
-	configValues.targetDepthImageView = mDepthImageView;
-	configValues.targetMSAA_Image = mMSAA_ColorImage;
-	configValues.targetMSAA_ImageView = mMSAA_ColorImageView;
-
-	const char* vertShader = "Assets/Shaders/ByteEncoded/RenderModel_VS.spv";
-	const char* fragShader = "Assets/Shaders/ByteEncoded/RenderModel_FS.spv";
-
-	VertexInputData vertexInputInfo = mHouseMesh.getVertexInputData();
-
-	mGraphicsPipelineStorageList[0].createPipeline(mLogicalDevice, mSwapChainImageExtent, mSwapChainImageFormat, mDepthFormat, 
-		configValues, vertShader, fragShader, vertexInputInfo, mSwapChainImageViews, mUsingDynamicRendering);
-
-	//Defiens config values for scene 2 graphics pipeline creation
-	configValues = {};
-	configValues.samples = mPhysicalDeviceManager.getMsaaSampleCount();
-	configValues.primitiveTopology = VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
-	configValues.depthWriteEnabled = false;
-	configValues.targetDepthImage = mDepthImage;
-	configValues.targetDepthImageView = mDepthImageView;
-	configValues.targetMSAA_Image = mMSAA_ColorImage;
-	configValues.targetMSAA_ImageView = mMSAA_ColorImageView;
-
-	vertShader = "Assets/Shaders/ByteEncoded/RenderParticles_VS.spv";
-	fragShader = "Assets/Shaders/ByteEncoded/RenderParticles_FS.spv";
-
-	vertexInputInfo = Particle2D::getParticleInputData();
-
-	mGraphicsPipelineStorageList[1].createPipeline(mLogicalDevice, mSwapChainImageExtent, mSwapChainImageFormat, mDepthFormat, 
-		configValues, vertShader, fragShader, vertexInputInfo, mSwapChainImageViews, mUsingDynamicRendering);
-
-	//Creates scene 2 compute pipeline
-	mComputePipelineStorageList[0].creatPipeline(mLogicalDevice, glm::uvec3(PARTICLE_COUNT, 1, 1), glm::uvec3(256, 1, 1));
-
-	BufferDrawerData particleDrawData{};
-	particleDrawData.numVertices = PARTICLE_COUNT;
-
-	const std::vector<VkBuffer>& buffs = mUniformDescriptorManager.getPipelineDescriptorSSBO();
-	for (const VkBuffer& buff : buffs) 
-	{ 
-		//Offset is 0 despite curr buffer being second binding because prev buffer reuses curr allocation from a previous frame
-		particleDrawData.buffDescriptors_FiF.push_back(
-			{ buff, MAX_FRAMES_IN_FLIGHT == 1 ? sizeof(Particle2D) * PARTICLE_COUNT : 0, sizeof(Particle2D) * PARTICLE_COUNT });
-	}
-
-	mParticleDrawer.setBufferDrawData(particleDrawData);
-
-	//Marks the scene 2 graphics pipeline to depend on the scene 2 compute pipeline because it renders the particles after the 
-	// compute pipeline modifies them (TODO: Make this automatically detected)
-	PipelineDependencyInfo depInfo{};
-	depInfo.dependsOnPipeline = &mComputePipelineStorageList[0];
-	mGraphicsPipelineStorageList[1].setDependencyInfo(depInfo);
-
-	mHouseMat = { &mGraphicsPipelineStorageList[0] };
-	mParticlesMat = { &mGraphicsPipelineStorageList[1] };
-	mComputeParticlesMat = { &mComputePipelineStorageList[0] };
-	mHouseGameObject = GameObject(&mHouseMat, &mHouseMesh);
-
-	//Configure drawable data for scenes
-	std::vector<DrawableData> scene1DrawablesData =
-	{
-		//Adds game object as a drawable to render
-		{ mHouseGameObject.getMesh(), mHouseGameObject.getMaterial()},
-	};
-
-	std::vector<DrawableData> scene2DrawablesData =
-	{
-		//Compute pass for computing particles, followed by graphics pass for rendering particles (ordered when building render tree
-		// from established dependency on graphics pass depending on compute pass)
-		{ nullptr, &mComputeParticlesMat},
-		{ &mParticleDrawer, &mParticlesMat},
-	};
-
-	mScenes.push_back({ "Render Model",scene1DrawablesData,  MODEL, true });
-	mScenes.push_back({ "Render Particles", scene2DrawablesData, PARTICLES, false });
-
-	//Loads current scene by building the render graph tree with that scene's drawables
-	mSelectedScene = mScenes[mCurrScene];
-	mActiveRenderGraph.buildRenderTree(mScenes[mCurrScene].sceneGameObjects);
-
-	//Fills initial particle data
-	std::vector<Particle2D> particles(PARTICLE_COUNT);
-
-	std::default_random_engine rngEngine((unsigned)time(nullptr));
-	std::uniform_real_distribution<float> rngRange(0.0f, 1.0f);
-
-	for (uint32_t i = 0; i < PARTICLE_COUNT; i++)
-	{
-		float r = static_cast<float>(0.25 * sqrt(rngRange(rngEngine)));
-		float theta = static_cast<float>(rngRange(rngEngine) * 2.0 * 3.14159f);
-		float x = r * cos(theta) * ((float)mSwapChainImageExtent.height / (float)mSwapChainImageExtent.width);
-		float y = r * sin(theta);
-		particles[i].position = glm::vec2(x, y);
-		particles[i].velocity = glm::normalize(particles[i].position) * 0.00025f * (rngRange(rngEngine) + 0.3f);
-		particles[i].color = glm::vec3(rngRange(rngEngine), rngRange(rngEngine), rngRange(rngEngine));
-	}
-
-	for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
-	{
-		mUniformDescriptorManager.addDataToSSBOs(mLogicalDevice, particles.data(),
-			mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 2), i);
-	}
-
-	if (MAX_FRAMES_IN_FLIGHT == 1)
-	{
-		mUniformDescriptorManager.addDataToSSBOs(mLogicalDevice, particles.data(),
-			mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 1), 0);
-	}
+	
 
 	return true;
 }
@@ -252,7 +44,7 @@ bool VulkanManager::cleanupVulkan()
 
 	size_t numSwapChainImages = mSwapChainImages.size();
 
-	for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
+	for (uint32_t i = 0; i < mMaxFramesInFlight; i++)
 	{
 		vkDestroySemaphore(mLogicalDevice, mImageAvailableSemaphores[i], nullptr);
 		vkDestroyFence(mLogicalDevice, mWhileRenderingFences[i], nullptr);
@@ -269,31 +61,7 @@ bool VulkanManager::cleanupVulkan()
 
 	cleanupSwapChain();
 
-	vkDestroySampler(mLogicalDevice, mTextureSampler, nullptr);
-	vkDestroyImageView(mLogicalDevice, mTextureImageView, nullptr);
-	vkDestroyImage(mLogicalDevice, mTextureImage, nullptr);
-	vkFreeMemory(mLogicalDevice, mTextureMemory, nullptr);
-
-	vkDestroyImageView(mLogicalDevice, mDepthImageView, nullptr);
-	vkDestroyImage(mLogicalDevice, mDepthImage, nullptr);
-	vkFreeMemory(mLogicalDevice, mDepthMemory, nullptr);
-
-	vkDestroyImageView(mLogicalDevice, mMSAA_ColorImageView, nullptr);
-	vkDestroyImage(mLogicalDevice, mMSAA_ColorImage, nullptr);
-	vkFreeMemory(mLogicalDevice, mMSAA_ColorhMemory, nullptr);
-
 	mUniformDescriptorManager.cleanup(mLogicalDevice);
-	mHouseMesh.cleanupBuffers(mLogicalDevice);
-
-	for (Pipeline& pipeline : mGraphicsPipelineStorageList)
-	{
-		pipeline.cleanupPipeline(mLogicalDevice);
-	}
-
-	for (Pipeline& pipeline : mComputePipelineStorageList)
-	{
-		pipeline.cleanupPipeline(mLogicalDevice);
-	}
 
 	vkDestroyDevice(mLogicalDevice, nullptr);
 
@@ -310,22 +78,9 @@ bool VulkanManager::cleanupVulkan()
 	return false;
 }
 
-bool VulkanManager::drawFrame(GLFWwindow* window, float dt)
+VulkanManager::DrawResult VulkanManager::drawFrame()
 {
 	VkSubmitInfo submitInfo{};
-
-	//Updating of global uniforms
-	mDtUniformObject.dt = dt;
-
-	static std::chrono::steady_clock::time_point startTime = std::chrono::steady_clock::now();
-	std::chrono::steady_clock::time_point currentTime = std::chrono::steady_clock::now();
-
-	float time = std::chrono::duration<float, std::chrono::seconds::period>(startTime - currentTime).count();
-
-	mMVP_UniformObject.model = glm::rotate(glm::mat4(1.0f), time * glm::radians(90.0f), glm::vec3(0.0f, 0.0f, 1.0f));
-	mMVP_UniformObject.view = glm::lookAt(glm::vec3(2.0f, 2.0f, 2.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f));
-	mMVP_UniformObject.proj = glm::perspective(glm::radians(45.0f), (float)mSwapChainImageExtent.width / (float)mSwapChainImageExtent.height, 0.1f, 10.0f);
-	mMVP_UniformObject.proj[1][1] *= -1;
 
 	//CPU waits until fence has been signaled by GPU (rendering done from last iteration of this frame in flight's index)
 	vkWaitForFences(mLogicalDevice, 1, &mWhileRenderingFences[mCurrentFrame], VK_TRUE, UINT64_MAX);
@@ -336,56 +91,19 @@ bool VulkanManager::drawFrame(GLFWwindow* window, float dt)
 
 	if (result == VK_ERROR_OUT_OF_DATE_KHR)
 	{
-		//TODO: Maybe just store the window pointer as a member to avoid func parameter here
-		recreateSwapChain(window);
-		return true;
+		recreateSwapChain();
+		mGUIHandler.changeGUIRenderExtent(mSwapChainImageExtent, mLogicalDevice, mSwapChainImageViews);
+		return NEED_TO_RELOAD;
 	}
 	else if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR)
 	{
 		std::cout << "Failed to aquire next swapchain image..." << std::endl;
-		return false;
+		return FAILED;
 	}
 
 	//Resets fence for next frame
 	vkResetFences(mLogicalDevice, 1, &mWhileRenderingFences[mCurrentFrame]);
 	vkResetCommandBuffer(mCommandBuffers[mCurrentFrame], 0);
-
-	if (mCurrScene == 1 && MAX_FRAMES_IN_FLIGHT == 1)
-	{
-		VkDescriptorBufferInfo prevBuff = mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 1)->getBufferInfo(0);
-		VkDescriptorBufferInfo currBuff = mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 2)->getBufferInfo(0);
-		mUniformDescriptorManager.setDescriptorSetBufferInfo(1, 1, currBuff, 0);
-		mUniformDescriptorManager.setDescriptorSetBufferInfo(1, 2, prevBuff, 0);
-
-		std::vector<VkWriteDescriptorSet> descriptorWrites = {};
-		for (const UniformBufferDescriptor& buffDes : mUniformDescriptorManager.getDescriptorSetByIndex(1)->getUniformBufferDescriptors())
-		{
-			descriptorWrites.push_back(buffDes.getWriteDescriptorSet(*mUniformDescriptorManager.getDescriptorSetByIndex(1)->getDescriptorSet(0), 0));
-		}
-
-		for (const UniformImageDescriptor& imgDes : mUniformDescriptorManager.getDescriptorSetByIndex(1)->getUniformImageDescriptors())
-		{
-			descriptorWrites.push_back(imgDes.getWriteDescriptorSet(*mUniformDescriptorManager.getDescriptorSetByIndex(1)->getDescriptorSet(0), 0));
-		}
-
-		vkUpdateDescriptorSets(mLogicalDevice, static_cast<uint32_t>(descriptorWrites.size()), descriptorWrites.data(), 0, nullptr);
-
-		//Updates the new curr buffer to draw from
-		BufferDrawerData particleDrawData{};
-		particleDrawData.numVertices = PARTICLE_COUNT;
-
-		const std::vector<VkBuffer>& buffs = mUniformDescriptorManager.getPipelineDescriptorSSBO();
-		for (const VkBuffer& buff : buffs)
-		{
-			uint32_t offset = mParticleDrawer.getBufferDescriptorInfo(0).offset == 0 ? sizeof(Particle2D) * PARTICLE_COUNT : 0;
-			particleDrawData.buffDescriptors_FiF.push_back( { buff, offset, sizeof(Particle2D) * PARTICLE_COUNT });
-		}
-
-		mParticleDrawer.setBufferDrawData(particleDrawData);
-
-		//Updates buffer dependencies
-		mActiveRenderGraph.handleRegisterDrawableDependencyData({ &mParticleDrawer, &mParticlesMat });
-	}
 
 	//Begins command buffer recording for rendering scene (TODO: Split up into multiple command buffers probobly,
 	// depending on being a graphics or compute pipeline perhaps)
@@ -395,7 +113,7 @@ bool VulkanManager::drawFrame(GLFWwindow* window, float dt)
 	if (vkBeginCommandBuffer(mCommandBuffers[mCurrentFrame], &beginCommandBuffInfo) != VK_SUCCESS)
 	{
 		std::cout << "\nFailed to begin recording command buffer..." << std::endl;
-		return false;
+		return FAILED;
 	}
 
 	if (mUsingDynamicRendering)
@@ -404,19 +122,6 @@ bool VulkanManager::drawFrame(GLFWwindow* window, float dt)
 		transitionImageLayout(mCommandBuffers[mCurrentFrame], mSwapChainImages[imageIndex], VK_IMAGE_LAYOUT_UNDEFINED,
 			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_2_NONE, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
 			VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 1, nullptr);
-
-		//Transitions multisampling color attachment formats, accesses, and stages for multisample rendering
-		transitionImageLayout(mCommandBuffers[mCurrentFrame], mMSAA_ColorImage, VK_IMAGE_LAYOUT_UNDEFINED,
-			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_2_NONE, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT |
-			VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-			VK_IMAGE_ASPECT_COLOR_BIT, 1, nullptr);
-
-		//Transitions depth attachment formats, accesses, and stages for multisample rendering
-		transitionImageLayout(mCommandBuffers[mCurrentFrame], mDepthImage, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
-			VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
-			VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-			VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-			VK_IMAGE_ASPECT_DEPTH_BIT, 1, nullptr);
 	}
 	//Loops though all active pipelines that are used by the drawables in the active scene
 	for (Pipeline* pipelineToRender : *mActiveRenderGraph.getOrderedActivePipelines())
@@ -445,7 +150,7 @@ bool VulkanManager::drawFrame(GLFWwindow* window, float dt)
 		}
 	}
 
-	updateGUI();
+	if (mUpdateGUICallback != nullptr) { mUpdateGUICallback(); }
 
 	if (mUsingDynamicRendering)
 	{
@@ -467,7 +172,7 @@ bool VulkanManager::drawFrame(GLFWwindow* window, float dt)
 	if (vkEndCommandBuffer(mCommandBuffers[mCurrentFrame]) != VK_SUCCESS)
 	{
 		std::cout << "\nFailed to end command buffer recording..." << std::endl;
-		return false;
+		return FAILED;
 	}
 
 	std::vector<VkSemaphore> waitSemaphores = { mImageAvailableSemaphores[mCurrentFrame] };
@@ -503,22 +208,20 @@ bool VulkanManager::drawFrame(GLFWwindow* window, float dt)
 
 	if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR || mFramebuffersResized)
 	{
-		//TODO: Maybe just store the window pointer as a member to avoid func parameter here
-		recreateSwapChain(window);
+		recreateSwapChain();
+		mGUIHandler.changeGUIRenderExtent(mSwapChainImageExtent, mLogicalDevice, mSwapChainImageViews);
 		mFramebuffersResized = false;
-		return true;
+		return NEED_TO_RELOAD;
 	}
 	else if (result != VK_SUCCESS)
 	{
 		std::cout << "Failed to present swap chain image..." << std::endl;
-		return false;
+		return FAILED;
 	}
 
-	handlePipelineChanges(window);
+	mCurrentFrame = (mCurrentFrame + 1) % mMaxFramesInFlight;
 
-	mCurrentFrame = (mCurrentFrame + 1) % MAX_FRAMES_IN_FLIGHT;
-
-	return true;
+	return SUCCESS;
 }
 
 VulkanManager::~VulkanManager()
@@ -799,13 +502,24 @@ bool VulkanManager::createSurface(GLFWwindow* window)
 VkInstance VulkanManager::getInstance() const { return mInstance; }
 VkDevice VulkanManager::getLogicalDevice() const { return mLogicalDevice; }
 VkSurfaceKHR VulkanManager::getSurface() const { return mSurface; }
+UniformDescriptorManager& VulkanManager::getUniformDescriptorManager() { return mUniformDescriptorManager; }
+RenderGraph& VulkanManager::getRenderGraph() { return mActiveRenderGraph; }
 const PhysicalDeviceManager& VulkanManager::getPhysicalDeviceManager() const { return mPhysicalDeviceManager; }
+VkPhysicalDevice VulkanManager::getPhysicalDevice() const { return mPhysicalDeviceManager.getPhysicalDevice(); }
 VkFormat VulkanManager::getSwapChainImageFormat() const { return mSwapChainImageFormat; }
 const VkExtent2D VulkanManager::getSwapChainExtent() const { return mSwapChainImageExtent; }
 const std::vector<VkImageView>& VulkanManager::getSwapChainImageViews() const { return mSwapChainImageViews; }
-VkFormat VulkanManager::getDepthFormat() const { return mDepthFormat; }
 VkQueue VulkanManager::getGraphicsQueue() const { return mGraphicsQueue; }
 bool VulkanManager::getUsingDynamicRendering() const { return mUsingDynamicRendering; }
+
+void VulkanManager::setUsingDynamicRendering(bool usingDynamicRendering) 
+{ 
+	if (usingDynamicRendering == mUsingDynamicRendering) { return; }
+
+	mUsingDynamicRendering = usingDynamicRendering;
+
+	mGUIHandler.reloadGUI(mpWindow, this);
+}
 
 VkSurfaceFormatKHR VulkanManager::chooseSwapSurfaceFormat(const std::vector<VkSurfaceFormatKHR> availableFormats)
 {
@@ -918,56 +632,32 @@ bool VulkanManager::createSwapChain(GLFWwindow* window)
 	return createSwapChainImageViews();
 }
 
-bool VulkanManager::recreateSwapChain(GLFWwindow* window)
+bool VulkanManager::recreateSwapChain()
 {
 	int width, height = 0;
-	glfwGetFramebufferSize(window, &width, &height);
+	glfwGetFramebufferSize(mpWindow, &width, &height);
 
 	//Stalls until window is valid/maximized
 	while (width == 0 || height == 0)
 	{
-		glfwGetFramebufferSize(window, &width, &height);
+		glfwGetFramebufferSize(mpWindow, &width, &height);
 		glfwWaitEvents();
 	}
+
+	mSwapChainImageExtent.width = static_cast<uint32_t>(width);
+	mSwapChainImageExtent.height = static_cast<uint32_t>(height);
 
 	vkDeviceWaitIdle(mLogicalDevice);
 
 	cleanupSwapChain();
 
-	vkDestroyImageView(mLogicalDevice, mDepthImageView, nullptr);
-	vkDestroyImage(mLogicalDevice, mDepthImage, nullptr);
-	vkFreeMemory(mLogicalDevice, mDepthMemory, nullptr);
-
-	vkDestroyImageView(mLogicalDevice, mMSAA_ColorImageView, nullptr);
-	vkDestroyImage(mLogicalDevice, mMSAA_ColorImage, nullptr);
-	vkFreeMemory(mLogicalDevice, mMSAA_ColorhMemory, nullptr);
-
-	createSwapChain(window);
-	createMSAA_ColorResources();
-	createDepthResources();
-
-	for (GraphicsPipeline& graphicsPipeline : mGraphicsPipelineStorageList)
-	{
-		graphicsPipeline.updateRenderExtents(mSwapChainImageExtent);
-
-		if (!mUsingDynamicRendering)
-		{
-			std::array<VkImageView, 3> attachments = { mMSAA_ColorImageView, mDepthImageView, VK_NULL_HANDLE };
-			graphicsPipeline.createPipelineFramebuffers(mLogicalDevice, mSwapChainImageViews, attachments.data(),
-				(uint32_t)attachments.size(), 2);
-		}
-	}
+	createSwapChain(mpWindow);
 
 	return true;
 }
 
 void VulkanManager::cleanupSwapChain()
 {
-	for (GraphicsPipeline& graphicsPipeline : mGraphicsPipelineStorageList)
-	{
-		graphicsPipeline.cleanupFrambuffers(mLogicalDevice);
-	}
-
 	for (VkImageView imageView : mSwapChainImageViews)
 	{
 		vkDestroyImageView(mLogicalDevice, imageView, nullptr);
@@ -994,19 +684,16 @@ bool VulkanManager::createSwapChainImageViews()
 	return true;
 }
 
-bool VulkanManager::createDepthResources()
+bool VulkanManager::createImageResources(const VkImageCreateInfo& imageCreateInfo, VkImageAspectFlags aspectFlags, VkImage& image, 
+	VkImageView& imageView, VkDeviceMemory& imageMemory)
 {
-	mDepthFormat = findDepthFormat();
-
-	if (!createImage(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), mSwapChainImageExtent.width,
-		mSwapChainImageExtent.height, 1, mPhysicalDeviceManager.getMsaaSampleCount(), mDepthFormat,
-		VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-		mDepthImage, mDepthMemory))
+	if (!createImage(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), imageCreateInfo, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+		image, imageMemory))
 	{
 		return false;
 	}
 
-	if (!createImageView(mLogicalDevice, mDepthImage, &mDepthImageView, mDepthFormat, VK_IMAGE_ASPECT_DEPTH_BIT, 1))
+	if (!createImageView(mLogicalDevice, image, &imageView, imageCreateInfo.format, aspectFlags, 1))
 	{
 		return false;
 	}
@@ -1014,23 +701,69 @@ bool VulkanManager::createDepthResources()
 	return true;
 }
 
-bool VulkanManager::createMSAA_ColorResources()
+bool VulkanManager::createTextureResources(const char* path, VkImage& textureImage, VkImageView& textureImageView, 
+	VkSampler& textureSampler, VkDeviceMemory& textureImageMemory)
 {
-	if (!createImage(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), mSwapChainImageExtent.width,
-		mSwapChainImageExtent.height, 1, mPhysicalDeviceManager.getMsaaSampleCount(), mSwapChainImageFormat,
-		VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
-		VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, mMSAA_ColorImage, mMSAA_ColorhMemory))
+	//Loads texture for model (TODO: Combine this with model loading in a dedicated model loader to save the texture and model in a 
+	// storage list somewhere lfor assigning pointers to those assets)
+	uint32_t texMipLevels = 0;
+	createTextureImage(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), textureImage, textureImageMemory,
+		mCommandPool, mGraphicsQueue, path, texMipLevels);
+
+	if (!createImageView(mLogicalDevice, textureImage, &textureImageView, VK_FORMAT_R8G8B8A8_SRGB,
+		VK_IMAGE_ASPECT_COLOR_BIT, texMipLevels) != VK_SUCCESS)
 	{
+		std::cout << "\nFailed to create texture image view..." << std::endl;
 		return false;
 	}
 
-	if (!createImageView(mLogicalDevice, mMSAA_ColorImage, &mMSAA_ColorImageView, mSwapChainImageFormat, VK_IMAGE_ASPECT_COLOR_BIT, 1))
-	{
-		return false;
-	}
+	//Creates texture sampler for mesh
+	if (!createTextureSampler(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), &textureSampler)) { return false; }
 
 	return true;
 }
+
+bool VulkanManager::loadMeshFromFile(const char* path, Mesh& mesh)
+{
+	std::vector<Vertex3D> vertices;
+	std::vector<uint32_t> indecies;
+
+	if (!loadModel(path, &vertices, &indecies)) { return false; }
+
+	bool res = true;
+	VkDeviceSize size = sizeof(Vertex3D) * vertices.size();
+
+	res = mesh.createVertexBuffer(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), mCommandPool, mGraphicsQueue, 
+		vertices.data(), size, Vertex3D::getVertexInputData());
+
+	if (!res) { return false; }
+
+	res = mesh.createIndeciesBuffer(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), mCommandPool, mGraphicsQueue, 
+		indecies);
+
+	return res;
+}
+
+bool VulkanManager::loadDescriptorSets(const std::vector<AddDescriptorSetData>& descriptorSetsData, uint32_t framesInFlight)
+{
+	for (const AddDescriptorSetData& setData : descriptorSetsData)
+	{
+		mUniformDescriptorManager.addDescriptorSet(setData);
+	}
+
+	bool res = true;
+
+	//Creates the descriptor pool and descriptor sets for all the pipelines to be created
+	res = mUniformDescriptorManager.createDescriptorPool(mLogicalDevice, framesInFlight);
+
+	if (!res) { return false; }
+
+	mUniformDescriptorManager.createDescriptorSets(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), framesInFlight);
+
+	return res;
+}
+
+void VulkanManager::setUpdateGUICallback(UpdateGUICallback callback) { mUpdateGUICallback = std::move(callback); }
 
 bool VulkanManager::createCommandPool()
 {
@@ -1050,100 +783,23 @@ bool VulkanManager::createCommandPool()
 	return true;
 }
 
-bool VulkanManager::createCommandBuffers()
+bool VulkanManager::createCommandBuffers_FiF()
 {
-	mCommandBuffers.resize(MAX_FRAMES_IN_FLIGHT);
+	mCommandBuffers.resize(mMaxFramesInFlight);
 
-	VkCommandBufferAllocateInfo commandBufAllocateInfo{};
-	commandBufAllocateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-	commandBufAllocateInfo.commandPool = mCommandPool;
-	commandBufAllocateInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-	commandBufAllocateInfo.commandBufferCount = (uint32_t)MAX_FRAMES_IN_FLIGHT;
+	VkCommandBufferAllocateInfo commandBuffAllocateInfo{};
+	commandBuffAllocateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+	commandBuffAllocateInfo.commandPool = mCommandPool;
+	commandBuffAllocateInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+	commandBuffAllocateInfo.commandBufferCount = (uint32_t)mMaxFramesInFlight;
 
-	if (vkAllocateCommandBuffers(mLogicalDevice, &commandBufAllocateInfo, mCommandBuffers.data()) != VK_SUCCESS)
+	if (vkAllocateCommandBuffers(mLogicalDevice, &commandBuffAllocateInfo, mCommandBuffers.data()) != VK_SUCCESS)
 	{
 		std::cout << "\nFailed to allocate graphics command buffers..." << std::endl;
 		return false;
 	}
 
 	return true;
-}
-
-void VulkanManager::handlePipelineChanges(GLFWwindow* window)
-{
-	//Waits for device to finish up before switching scene
-	vkDeviceWaitIdle(mLogicalDevice);
-
-	if (mSwapScenesTriggered)
-	{
-		for (const DrawableData& drawableData : mScenes[mCurrScene].sceneGameObjects)
-		{
-			mActiveRenderGraph.removeDrawableFromRenderTree(drawableData);
-		}
-
-		mScenes[mCurrScene].selected = false;
-
-		mCurrScene++;
-		if (mCurrScene == mScenes.size()) { mCurrScene = 0; }
-
-		mActiveRenderGraph.buildRenderTree(mScenes[mCurrScene].sceneGameObjects);
-		mScenes[mCurrScene].selected = true;
-
-		mSwapScenesTriggered = false;
-	}
-
-	if (mSwitchingRenderMethod)
-	{
-		mUsingDynamicRendering = !mUsingDynamicRendering;
-
-		for (GraphicsPipeline& graphicsPipeline : mGraphicsPipelineStorageList)
-		{
-			graphicsPipeline.cleanupFrambuffers(mLogicalDevice);
-			graphicsPipeline.cleanupRenderPass(mLogicalDevice);
-			vkDestroyPipeline(mLogicalDevice, graphicsPipeline.getPipeline(), nullptr);
-			vkDestroyPipelineLayout(mLogicalDevice, graphicsPipeline.getPipelineLayout(), nullptr);
-			graphicsPipeline.setDynamicRenderingEnabled(mUsingDynamicRendering);
-		}
-
-		//TODO: Store pipeline create data in the class and then just call create again instead of having to pass config values again
-		ConfigurablePipelineValues configValues{};
-		configValues.samples = mPhysicalDeviceManager.getMsaaSampleCount();
-		configValues.primitiveTopology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-		configValues.depthWriteEnabled = true;
-		configValues.targetDepthImage = mDepthImage;
-		configValues.targetDepthImageView = mDepthImageView;
-		configValues.targetMSAA_Image = mMSAA_ColorImage;
-		configValues.targetMSAA_ImageView = mMSAA_ColorImageView;
-
-		const char* vertShader = "Assets/Shaders/ByteEncoded/RenderModel_VS.spv";
-		const char* fragShader = "Assets/Shaders/ByteEncoded/RenderModel_FS.spv";
-
-		VertexInputData vertexInputInfo = mHouseMesh.getVertexInputData();
-
-		mGraphicsPipelineStorageList[0].createPipeline(mLogicalDevice, mSwapChainImageExtent, mSwapChainImageFormat, mDepthFormat, configValues,
-			vertShader, fragShader, vertexInputInfo, mSwapChainImageViews, mUsingDynamicRendering);
-
-		configValues = {};
-		configValues.samples = mPhysicalDeviceManager.getMsaaSampleCount();
-		configValues.primitiveTopology = VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
-		configValues.depthWriteEnabled = false;
-		configValues.targetDepthImage = mDepthImage;
-		configValues.targetDepthImageView = mDepthImageView;
-		configValues.targetMSAA_Image = mMSAA_ColorImage;
-		configValues.targetMSAA_ImageView = mMSAA_ColorImageView;
-
-		vertShader = "Assets/Shaders/ByteEncoded/RenderParticles_VS.spv";
-		fragShader = "Assets/Shaders/ByteEncoded/RenderParticles_FS.spv";
-
-		vertexInputInfo = Particle2D::getParticleInputData();
-
-		mGraphicsPipelineStorageList[1].createPipeline(mLogicalDevice, mSwapChainImageExtent, mSwapChainImageFormat, mDepthFormat,
-			configValues, vertShader, fragShader, vertexInputInfo, mSwapChainImageViews, mUsingDynamicRendering);
-
-		mSwitchingRenderMethod = false;
-
-		mGUIHandler.reloadGUI(window, this);
-	}
 }
 
 void VulkanManager::handleInjectPipelineMemoryBarriers(VkCommandBuffer commandBuffer, Pipeline* sourcePipeline)
@@ -1164,8 +820,8 @@ bool VulkanManager::createSyncObjects()
 {
 	size_t numSwapChainImages = mSwapChainImages.size();
 
-	mImageAvailableSemaphores.resize(MAX_FRAMES_IN_FLIGHT);
-	mWhileRenderingFences.resize(MAX_FRAMES_IN_FLIGHT);
+	mImageAvailableSemaphores.resize(mMaxFramesInFlight);
+	mWhileRenderingFences.resize(mMaxFramesInFlight);
 
 	//This is to stop unsafe reusage of semaphores: https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html
 	mRenderFinishedSemaphores.resize(numSwapChainImages);
@@ -1177,7 +833,7 @@ bool VulkanManager::createSyncObjects()
 	fenceCreateInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
 	fenceCreateInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT; //Makes it so first drawFrame does not block
 
-	for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
+	for (uint32_t i = 0; i < mMaxFramesInFlight; i++)
 	{
 		if (vkCreateSemaphore(mLogicalDevice, &semaphoreCreateInfo, nullptr, &mImageAvailableSemaphores[i]) != VK_SUCCESS
 			|| vkCreateFence(mLogicalDevice, &fenceCreateInfo, nullptr, &mWhileRenderingFences[i]) != VK_SUCCESS)
@@ -1197,36 +853,6 @@ bool VulkanManager::createSyncObjects()
 	}
 
 	return true;
-}
-
-void VulkanManager::updateGUI()
-{
-	ImGui_ImplVulkan_NewFrame();
-	ImGui_ImplGlfw_NewFrame();
-
-	ImGui::NewFrame();
-
-	ImGui::Begin("DEBUG");
-
-	if (ImGui::BeginCombo("Select Scene", mSelectedScene.name))
-	{
-		for (SceneData scene : mScenes)
-		{
-			if (ImGui::Selectable(scene.name, &scene.selected))
-			{
-				mSelectedScene = scene;
-				mSwapScenesTriggered = true;
-			}
-		}
-		ImGui::EndCombo();
-	}
-
-	if (ImGui::Checkbox("Using Dynamic Rendering", &mUsingDynamicRenderingForGUI))
-	{
-		mSwitchingRenderMethod = true;
-	}
-
-	ImGui::End();
 }
 
 void VulkanManager::markFramebuffersResized()

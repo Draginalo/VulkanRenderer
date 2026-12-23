@@ -28,12 +28,17 @@ struct DeltaTimeUniformObject {
 	float dt;
 };
 
+struct AddDescriptorSetData
+{
+	std::vector<UniformBufferDescriptor> uniformBufferDescriptors;
+	std::vector<UniformImageDescriptor> uniformImageDescriptors;
+};
+
 class UniformDescriptorManager {
 public:
 	bool createDescriptorPool(VkDevice logicalDevice, uint32_t maxFramesInFlight);
 
-	void addDescriptorSet(std::vector<UniformBufferDescriptor> uniformBufferDescriptors,
-		std::vector<UniformImageDescriptor> uniformImageDescriptors);
+	void addDescriptorSet(AddDescriptorSetData descriptorData);
 	void createDescriptorSets(VkDevice logicalDevice,
 		VkPhysicalDevice physicalDevice, uint32_t maxFramesInFlight);
 
@@ -41,7 +46,7 @@ public:
 	void bindPipelineSpecificDescriptorSet(VkCommandBuffer commandBuffer, Pipeline* pipeline, uint32_t currFrame);
 
 	void bindSSBOs(VkCommandBuffer commandBuffer, uint32_t currFrame, uint32_t numParticles);
-	bool addDataToSSBOs(VkDevice logicalDevice, void* pData, const UniformBufferDescriptor* pDescriptorData, uint32_t frame);
+	bool addDataToSSBOs(VkDevice logicalDevice, void* pData, const UniformBufferDescriptor* pDescriptorData, uint32_t frame) const;
 
 	void cleanup(VkDevice logicalDevice);
 

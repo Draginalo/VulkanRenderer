@@ -9,16 +9,15 @@
 #include "VulkanCore/Helpers/VertexInputData.hpp"
 #include "Drawable.hpp"
 
-class MeshGeneric : public Drawable {
+class Mesh : public Drawable {
 public:
-	~MeshGeneric() {}
+	~Mesh() {}
 
 	bool createVertexBuffer(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, VkCommandPool commandPool, 
-		VkQueue submitQueue, const void* vertexData, VkDeviceSize vertexBufferSize, std::vector<uint32_t> indecies, 
-		VertexInputData vertexInputData);
+		VkQueue submitQueue, const void* vertexData, VkDeviceSize vertexBufferSize, VertexInputData vertexInputData);
 
 	bool createIndeciesBuffer(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, VkCommandPool commandPool,
-		VkQueue submitQueue);
+		VkQueue submitQueue, std::vector<uint32_t>& indecies);
 
 	void cleanupBuffers(VkDevice logicalDevice);
 
@@ -27,19 +26,31 @@ public:
 
 	const VertexInputData getVertexInputData() const;
 protected:
+	VertexInputData mVertexInputData{};
+
 	VkBuffer mVertexBuffer = VK_NULL_HANDLE;
 	VkBuffer mIndeciesBuffer = VK_NULL_HANDLE;
 	VkDeviceMemory mVertexBufferMemory = VK_NULL_HANDLE;
 	VkDeviceMemory mIndeciesBufferMemory = VK_NULL_HANDLE;
 
-	VertexInputData mVertexInputData{};
-	std::vector<uint32_t> mIndecies;
-
 	VkDeviceSize mVertexBuffSize = 0;
 	VkDeviceSize mVertexBuffOffset = 0;
 
+	uint32_t mNumIndecies = 0;
+
 	//Explicit padding for x86 since struct size is not divisable by 8 in x86
-	#if (defined(_M_IX86) || defined(__i386__))
-		uint8_t padding[4];
+	//Extra padding for x64 since x64 does not align to 16 but x86 does
+	#if defined(_WIN64) || defined(__x86_64__)
+		#if (defined(_DEBUG))
+		uint8_t padding[4]{};
+		#else
+			uint8_t padding[6]{}; //Contributed by RenderGraph vector member
+		#endif
+	#else
+		#if (defined(_DEBUG))
+			uint8_t padding[10]{};
+		#else
+			uint8_t padding[14]{}; //Contributed by RenderGraph and UniformDescriptorManager vector member
+		#endif
 	#endif
 };

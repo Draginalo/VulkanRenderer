@@ -1,13 +1,12 @@
 #include "VulkanCore/UniformDescriptorHandlers/UniformDescriptorManager.hpp"
 #include "VulkanCore/Helpers/BufferHelpers.hpp"
 
-void UniformDescriptorManager::addDescriptorSet(std::vector<UniformBufferDescriptor> uniformBufferDescriptors,
-	std::vector<UniformImageDescriptor> uniformImageDescriptors)
+void UniformDescriptorManager::addDescriptorSet(AddDescriptorSetData descriptorData)
 {	
 	mGlobalDescriptorSets.push_back({});
 
 	DescriptorSetData& newSet = mGlobalDescriptorSets.back();
-	newSet.loadDescriptors(uniformBufferDescriptors, uniformImageDescriptors);
+	newSet.loadDescriptors(descriptorData.uniformBufferDescriptors, descriptorData.uniformImageDescriptors);
 }
 
 void UniformDescriptorManager::createDescriptorSets(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, 
@@ -169,7 +168,7 @@ void UniformDescriptorManager::bindSSBOs(VkCommandBuffer commandBuffer, uint32_t
 }
 
 bool UniformDescriptorManager::addDataToSSBOs(VkDevice logicalDevice, void* pData, const UniformBufferDescriptor* pDescriptorData,
-	uint32_t frame)
+	uint32_t frame) const
 {
 	if (pDescriptorData->getSourceFromPastFrame()) { 
 		std::cout << "\nCan't add data to previous frame data" << std::endl;

@@ -298,7 +298,7 @@ bool GraphicsPipeline::createRenderPass(VkDevice logicalDevice, VkFormat colorAt
 	return true;
 }
 
-bool GraphicsPipeline::createPipelineFramebuffers(VkDevice logicalDevice, std::vector<VkImageView> swapChainImageViews,
+bool GraphicsPipeline::createPipelineFramebuffers(VkDevice logicalDevice, const std::vector<VkImageView> swapChainImageViews,
 	VkImageView* attachments, uint32_t attachmentCount, uint32_t swapChainAttachmentIndex)
 {
 	return createFramebuffers(logicalDevice, swapChainImageViews, attachments, attachmentCount,
@@ -310,6 +310,7 @@ void GraphicsPipeline::cleanupPipeline(VkDevice logicalDevice)
 	Pipeline::cleanupPipeline(logicalDevice);
 
 	cleanupRenderPass(logicalDevice);
+	cleanupFrambuffers(logicalDevice);
 }
 
 void GraphicsPipeline::cleanupRenderPass(VkDevice logicalDevice)
@@ -361,6 +362,19 @@ bool GraphicsPipeline::recordPipelineCommands(VkCommandBuffer commandBuffer, con
 	(void)swapChainImage;
 	if (mDynamicRenderingEnabled)
 	{
+		//Transitions multisampling color attachment formats, accesses, and stages for multisample rendering
+		transitionImageLayout(commandBuffer, mMSAA_Image, VK_IMAGE_LAYOUT_UNDEFINED,
+			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_2_NONE, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT |
+			VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+			VK_IMAGE_ASPECT_COLOR_BIT, 1, nullptr);
+
+		//Transitions depth attachment formats, accesses, and stages for multisample rendering
+		transitionImageLayout(commandBuffer, mDepthImage, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+			VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+			VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+			VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+			VK_IMAGE_ASPECT_DEPTH_BIT, 1, nullptr);
+
 		VkRenderingAttachmentInfoKHR colorAttachmentInfo{};
 		colorAttachmentInfo.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR;
 		colorAttachmentInfo.clearValue = clearColor;
@@ -439,8 +453,16 @@ bool GraphicsPipeline::recordPipelineCommands(VkCommandBuffer commandBuffer, con
 }
 
 //Inline one liners
-void GraphicsPipeline::setDynamicRenderingEnabled(bool enabled) { mDynamicRenderingEnabled = enabled; }
 bool GraphicsPipeline::dynamicRenderingEnabled() const { return mDynamicRenderingEnabled; }
 VkRenderPass GraphicsPipeline::getRenderPass() const { return mRenderPass; }
 bool GraphicsPipeline::noLoadedFramebuffers() const { return mFramebuffers.empty(); }
 void GraphicsPipeline::updateRenderExtents(VkExtent2D newExtents) { mRenderExtent = newExtents; }
+
+void GraphicsPipeline::updateAttachments(VkImageView targetDepthImageView, VkImage targetDepthImage, VkImageView targetMSAA_ImageView,
+	VkImage targetMSAA_Image)
+{
+	mDepthImage = targetDepthImage;
+	mDepthImageView = targetDepthImageView;
+	mMSAA_Image = targetMSAA_Image;
+	mMSAA_ImageView = targetMSAA_ImageView;
+}

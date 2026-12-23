@@ -10,9 +10,8 @@ bool createTextureImage(VkDevice logicalDevice, VkPhysicalDevice physicalDevice,
 void generateMipMaps(VkCommandBuffer commandBuffer, VkImage image, VkFormat imageFormat, int32_t texWidth, int32_t texHeight, 
 	uint32_t mipLevels, VkPhysicalDevice physicalDevice);
 
-bool createImage(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, uint32_t width, uint32_t height, uint32_t mipLevels, 
-	VkSampleCountFlagBits numSamples, VkFormat format, VkImageTiling tiling, VkImageUsageFlags usage, VkMemoryPropertyFlags properties, 
-	VkImage& image, VkDeviceMemory& imageMemory);
+bool createImage(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, VkImageCreateInfo imageCreateInfo,
+	VkMemoryPropertyFlags properties, VkImage& image, VkDeviceMemory& imageMemory);
 
 void transitionImageLayout(VkCommandBuffer commandBuffer, VkImage image, VkImageLayout oldLayout, VkImageLayout newLayout,
 	VkAccessFlags2 srcAccessMask, VkAccessFlags2 dstAccessMask, VkPipelineStageFlags2 srcStageMask,

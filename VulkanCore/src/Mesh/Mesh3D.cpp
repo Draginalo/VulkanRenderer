@@ -5,14 +5,14 @@ bool Mesh3D::createVertexDataFromModel(VkDevice logicalDevice, VkPhysicalDevice 
 	VkQueue submitQueue, const char* modelFilepath)
 {
 	std::vector<Vertex3D> vertices;
+	std::vector<uint32_t> indecies;
 
-	if (!loadModel(modelFilepath, &vertices, &mIndecies)) { return false; }
+	if (!loadModel(modelFilepath, &vertices, &indecies)) { return false; }
 
 	VkDeviceSize size = sizeof(Vertex3D) * vertices.size();
-	createVertexBuffer(logicalDevice, physicalDevice, commandPool, submitQueue, vertices.data(), size,
-		mIndecies, Vertex3D::getVertexInputData());
+	createVertexBuffer(logicalDevice, physicalDevice, commandPool, submitQueue, vertices.data(), size, Vertex3D::getVertexInputData());
 
-	createIndeciesBuffer(logicalDevice, physicalDevice, commandPool, submitQueue);
+	createIndeciesBuffer(logicalDevice, physicalDevice, commandPool, submitQueue, indecies);
 
 	return true;
 }

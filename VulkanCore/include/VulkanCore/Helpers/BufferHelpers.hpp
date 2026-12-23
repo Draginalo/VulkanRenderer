@@ -10,7 +10,7 @@ bool createBuffer(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, VkDev
 bool copyBuffer(VkDevice logicalDevice, VkBuffer srcBuffer, VkBuffer dstBuffer, VkDeviceSize size,
 	VkCommandPool commandPool, VkQueue submitQueue);
 
-bool createFramebuffers(VkDevice logicalDevice, std::vector<VkImageView> swapChainImageViews,
+bool createFramebuffers(VkDevice logicalDevice, const std::vector<VkImageView> swapChainImageViews,
 	VkImageView* attachments, uint32_t attachmentCount, uint32_t swapChainAttachmentIndex,
 	VkExtent2D extent, std::vector<VkFramebuffer>& framebuffers, VkRenderPass renderPass);
 

@@ -156,6 +156,20 @@ void GUIHandler::reloadGUI(GLFWwindow* window, const VulkanManager* vulkanManage
 	initImGUI(window, vulkanManager);
 }
 
+void GUIHandler::changeGUIRenderExtent(VkExtent2D extent, VkDevice logicalDevice, const std::vector<VkImageView>& swapChainImageViews)
+{
+	for (VkFramebuffer framebuffer : mImGUIFramebuffers)
+	{
+		vkDestroyFramebuffer(mOwningDevice, framebuffer, nullptr);
+	}
+
+	mImGUIFramebuffers.clear();
+
+	std::array<VkImageView, 1> attachments = { VK_NULL_HANDLE };
+    createFramebuffers(logicalDevice, swapChainImageViews, attachments.data(), (uint32_t)attachments.size(),
+		0, extent, mImGUIFramebuffers, mImGUIRenderPass);
+}
+
 void GUIHandler::shutDownGUI()
 {
 	vkDeviceWaitIdle(mOwningDevice);

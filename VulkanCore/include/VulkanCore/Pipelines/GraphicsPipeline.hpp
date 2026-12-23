@@ -2,7 +2,7 @@
 
 #include <vulkan/vulkan.h>
 #include "Pipeline.hpp"
-#include "VulkanCore/Mesh/MeshGeneric.hpp"
+#include "VulkanCore/Mesh/Mesh.hpp"
 
 #include <iostream>
 #include <fstream>
@@ -36,7 +36,7 @@ public:
 		std::vector<VkImageView> swapChainImageViews, bool usingDynamicRendering);
 	bool createRenderPass(VkDevice logicalDevice, VkFormat colorAttachmentFormat, VkFormat depthAttachmentFormat,
 		VkSampleCountFlagBits samples);
-	bool createPipelineFramebuffers(VkDevice logicalDevice, std::vector<VkImageView> swapChainImageViews,
+	bool createPipelineFramebuffers(VkDevice logicalDevice, const std::vector<VkImageView> swapChainImageViews,
 		VkImageView* attachments, uint32_t attachmentCount, uint32_t swapChainAttachmentIndex);
 
 	void cleanupPipeline(VkDevice logicalDevice) override;
@@ -50,7 +50,6 @@ public:
 	bool noLoadedFramebuffers() const;
 
 	bool dynamicRenderingEnabled() const;
-	void setDynamicRenderingEnabled(bool enabled);
 
 	void bindPipeline(VkCommandBuffer commandBuffer) override;
 	bool recordPipelineCommands(VkCommandBuffer commandBuffer, const Drawable* drawable, VkImage& swapChainImage, 
@@ -59,6 +58,11 @@ public:
 		void (__stdcall *fpCmdEndRenderingKHR)(VkCommandBuffer)) override;
 
 	void updateRenderExtents(VkExtent2D newExtents);
+
+	//TODO: Refactor this to have a generic vector of attachments instead of hardcoded specifics
+	void updateAttachments(VkImageView targetDepthImageView, VkImage targetDepthImage, VkImageView targetMSAA_ImageView,
+		VkImage targetMSAA_Image);
+
 private:
 	VkRenderPass mRenderPass = VK_NULL_HANDLE;
 

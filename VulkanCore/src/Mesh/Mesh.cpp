@@ -1,13 +1,11 @@
-#include "VulkanCore/Mesh/MeshGeneric.hpp"
+#include "VulkanCore/Mesh/Mesh.hpp"
 #include "VulkanCore/Helpers/BufferHelpers.hpp"
 #include "VulkanCore/Helpers/ModelHelpers.hpp"
 
-bool MeshGeneric::createVertexBuffer(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, VkCommandPool commandPool,
-	VkQueue submitQueue, const void* vertexData, VkDeviceSize vertexBufferSize, std::vector<uint32_t> indecies, 
-	VertexInputData vertexInputData)
+bool Mesh::createVertexBuffer(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, VkCommandPool commandPool,
+	VkQueue submitQueue, const void* vertexData, VkDeviceSize vertexBufferSize, VertexInputData vertexInputData)
 {
 	mVertexInputData = vertexInputData;
-	mIndecies = indecies;
 
 	VkBuffer stagingBuffer;
 	VkDeviceMemory stagingBufferMemory;
@@ -41,9 +39,11 @@ bool MeshGeneric::createVertexBuffer(VkDevice logicalDevice, VkPhysicalDevice ph
 	return true;
 }
 
-bool MeshGeneric::createIndeciesBuffer(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, VkCommandPool commandPool, VkQueue submitQueue)
+bool Mesh::createIndeciesBuffer(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, VkCommandPool commandPool, 
+	VkQueue submitQueue, std::vector<uint32_t>& indecies)
 {
-	VkDeviceSize bufferSize = sizeof(mIndecies[0]) * mIndecies.size();
+	mNumIndecies = static_cast<uint32_t>(indecies.size());
+	VkDeviceSize bufferSize = sizeof(indecies[0]) * mNumIndecies;
 
 	VkBuffer stagingBuffer;
 	VkDeviceMemory stagingBufferMemory;
@@ -56,7 +56,7 @@ bool MeshGeneric::createIndeciesBuffer(VkDevice logicalDevice, VkPhysicalDevice 
 
 	void* data;
 	vkMapMemory(logicalDevice, stagingBufferMemory, 0, bufferSize, 0, &data);
-	memcpy(data, mIndecies.data(), (size_t)bufferSize);
+	memcpy(data, indecies.data(), (size_t)bufferSize);
 	vkUnmapMemory(logicalDevice, stagingBufferMemory);
 
 	if (!createBuffer(logicalDevice, physicalDevice, bufferSize, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
@@ -77,7 +77,7 @@ bool MeshGeneric::createIndeciesBuffer(VkDevice logicalDevice, VkPhysicalDevice 
 	return true;
 }
 
-void MeshGeneric::cleanupBuffers(VkDevice logicalDevice)
+void Mesh::cleanupBuffers(VkDevice logicalDevice)
 {
 	vkDestroyBuffer(logicalDevice, mVertexBuffer, nullptr);
 	vkFreeMemory(logicalDevice, mVertexBufferMemory, nullptr);
@@ -88,7 +88,7 @@ void MeshGeneric::cleanupBuffers(VkDevice logicalDevice)
 
 //Noting that PVP could also be used for drawing (using descriptor sets to link vertex and index 
 // buffers to GPU shader stage like uniform buffers)
-void MeshGeneric::draw(VkCommandBuffer commandBuffer, uint32_t currFrame) const
+void Mesh::draw(VkCommandBuffer commandBuffer, uint32_t currFrame) const
 {
 	(void)currFrame;
 
@@ -97,12 +97,12 @@ void MeshGeneric::draw(VkCommandBuffer commandBuffer, uint32_t currFrame) const
 	vkCmdBindVertexBuffers(commandBuffer, 0, 1, &mVertexBuffer, offsets);
 	vkCmdBindIndexBuffer(commandBuffer, mIndeciesBuffer, 0, VK_INDEX_TYPE_UINT32);
 
-	vkCmdDrawIndexed(commandBuffer, static_cast<uint32_t>(mIndecies.size()), 1, 0, 0, 0);
+	vkCmdDrawIndexed(commandBuffer, mNumIndecies, 1, 0, 0, 0);
 }
 
-std::vector<VkDescriptorBufferInfo> MeshGeneric::getBufferInfos_FiF() const
+std::vector<VkDescriptorBufferInfo> Mesh::getBufferInfos_FiF() const
 {
 	return { { mVertexBuffer, mVertexBuffSize, mVertexBuffOffset } };
 }
 
-const VertexInputData MeshGeneric::getVertexInputData() const { return mVertexInputData; }
+const VertexInputData Mesh::getVertexInputData() const { return mVertexInputData; }

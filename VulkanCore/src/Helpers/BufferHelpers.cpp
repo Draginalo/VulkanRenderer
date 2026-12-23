@@ -61,10 +61,12 @@ bool copyBuffer(VkDevice logicalDevice, VkBuffer srcBuffer, VkBuffer dstBuffer, 
 	return true;
 }
 
-bool createFramebuffers(VkDevice logicalDevice, std::vector<VkImageView> swapChainImageViews,
+bool createFramebuffers(VkDevice logicalDevice, const std::vector<VkImageView> swapChainImageViews,
 	VkImageView* attachments, uint32_t attachmentCount, uint32_t swapChainAttachmentIndex,
 	VkExtent2D extent, std::vector<VkFramebuffer>& framebuffers, VkRenderPass renderPass)
 {
+	if (renderPass == VK_NULL_HANDLE) { return false; }
+
 	size_t imageViewCount = swapChainImageViews.size();
 
 	framebuffers.resize(imageViewCount);
