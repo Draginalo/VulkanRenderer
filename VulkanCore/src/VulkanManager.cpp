@@ -5,6 +5,9 @@
 #include "VulkanCore/Helpers/TextureImageHelpers.hpp"
 #include "VulkanCore/Helpers/ModelHelpers.hpp"
 
+#define STB_IMAGE_IMPLEMENTATION
+#include <stb_image.h>
+
 bool VulkanManager::initVulkan(GLFWwindow* window, uint32_t maxFramesInFlight)
 {
 	std::cout << "\nInitializing Vulkan" << std::endl;
@@ -705,8 +708,7 @@ bool VulkanManager::createTextureResources(const char* path, VkImage& textureIma
 	//Loads texture for model (TODO: Combine this with model loading in a dedicated model loader to save the texture and model in a 
 	// storage list somewhere lfor assigning pointers to those assets)
 	uint32_t texMipLevels = 0;
-	createTextureImage(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), textureImage, textureImageMemory,
-		mCommandPool, mGraphicsQueue, path, texMipLevels);
+	createTextureImage(textureImage, textureImageMemory, path, texMipLevels);
 
 	if (!createImageView(mLogicalDevice, textureImage, &textureImageView, VK_FORMAT_R8G8B8A8_SRGB,
 		VK_IMAGE_ASPECT_COLOR_BIT, texMipLevels) != VK_SUCCESS)
@@ -981,6 +983,81 @@ bool VulkanManager::submitSingleTimeCommandBuffer()
 	}
 
 	vkQueueWaitIdle(mGraphicsQueue);
+
+	return true;
+}
+
+bool VulkanManager::createTextureImage(VkImage& textureImage, VkDeviceMemory& textureImageMemory, const char* imageFilename, 
+	uint32_t& mipLevels)
+{
+	int texWidth, texHeight, texChannels;
+	stbi_uc* pixels = stbi_load(imageFilename, &texWidth, &texHeight, &texChannels, STBI_rgb_alpha);
+
+	//Multiplied by 4 because of the 4 data channels (RGBA)
+	VkDeviceSize imageSize = static_cast<VkDeviceSize>(texWidth * texHeight * 4);
+
+	if (!pixels)
+	{
+		std::cout << "\nFailed to load image file: " << imageFilename << "..." << std::endl;
+		return false;
+	}
+
+	VkBuffer stageBuffer;
+	VkDeviceMemory stageBufferMemory;
+
+	if (!createBuffer(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), imageSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, 
+		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, stageBuffer, stageBufferMemory))
+	{
+		return false;
+	}
+
+	void* data;
+	vkMapMemory(mLogicalDevice, stageBufferMemory, 0, imageSize, 0, &data);
+	memcpy(data, pixels, static_cast<size_t>(imageSize));
+	vkUnmapMemory(mLogicalDevice, stageBufferMemory);
+
+	stbi_image_free(pixels);
+
+	mipLevels = static_cast<uint32_t>(std::floor(std::log2(std::max(texWidth, texHeight))) + 1);
+	VkFormat imageFormat = VK_FORMAT_R8G8B8A8_SRGB;
+
+	VkImageCreateInfo imageCreateInfo{};
+	imageCreateInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+	imageCreateInfo.imageType = VK_IMAGE_TYPE_2D;
+	imageCreateInfo.extent.width = static_cast<uint32_t>(texWidth);
+	imageCreateInfo.extent.height = static_cast<uint32_t>(texHeight);
+	imageCreateInfo.extent.depth = 1;
+	imageCreateInfo.mipLevels = mipLevels;
+	imageCreateInfo.arrayLayers = 1;
+	imageCreateInfo.format = imageFormat;
+	imageCreateInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+	imageCreateInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	imageCreateInfo.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+	imageCreateInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+	imageCreateInfo.samples = VK_SAMPLE_COUNT_1_BIT;
+
+	if (!createImage(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), imageCreateInfo, 
+		VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, textureImage, textureImageMemory))
+	{
+		std::cout << "\nFailed to create texture image..." << std::endl;
+		return false;
+	}
+
+	VkCommandBuffer commandBuffer;
+	if (!beginSingleTimeCommandBuffer(commandBuffer)) { return false; }
+
+	transitionImageLayout(commandBuffer, textureImage, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+		VK_ACCESS_2_NONE, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+		VK_IMAGE_ASPECT_COLOR_BIT, mipLevels);
+
+	copyBufferToImage(stageBuffer, textureImage, static_cast<uint32_t>(texWidth), static_cast<uint32_t>(texHeight), 0, commandBuffer);
+
+	generateMipMaps(commandBuffer, textureImage, imageFormat, texWidth, texHeight, mipLevels, mPhysicalDeviceManager.getPhysicalDevice());
+
+	if (!submitSingleTimeCommandBuffer()) { return false; }
+
+	vkDestroyBuffer(mLogicalDevice, stageBuffer, nullptr);
+	vkFreeMemory(mLogicalDevice, stageBufferMemory, nullptr);
 
 	return true;
 }

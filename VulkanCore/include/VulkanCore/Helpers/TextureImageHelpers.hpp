@@ -3,10 +3,6 @@
 #include <iostream>
 #include <vulkan/vulkan.h>
 
-bool createTextureImage(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, VkImage& textureImage, 
-	VkDeviceMemory& textureImageMemory, VkCommandPool commandPool, VkQueue submitQueue, const char* imageFilename, 
-	uint32_t& mipLevels);
-
 void generateMipMaps(VkCommandBuffer commandBuffer, VkImage image, VkFormat imageFormat, int32_t texWidth, int32_t texHeight, 
 	uint32_t mipLevels, VkPhysicalDevice physicalDevice);
 

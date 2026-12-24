@@ -11,9 +11,6 @@ bool createFramebuffers(VkDevice logicalDevice, const std::vector<VkImageView>& 
 	std::vector<VkImageView>& attachments, uint32_t swapChainAttachmentIndex,
 	VkExtent2D extent, std::vector<VkFramebuffer>& framebuffers, VkRenderPass renderPass);
 
-bool beginSingleTimeCommandBuffer(VkDevice logicalDevice, VkCommandBuffer* pCommandBuffer, VkCommandPool commandPool);
-bool endSingleTimeCommandBuffer(VkDevice logicalDevice, VkCommandBuffer commandBuffer, VkCommandPool commandPool, VkQueue submitQueue);
-
 uint32_t findMemoryType(VkPhysicalDevice physicalDevice, uint32_t typeFilter, VkMemoryPropertyFlags properties);
 
 bool readShaderFile(const char* filepath, std::vector<char>& buffer);

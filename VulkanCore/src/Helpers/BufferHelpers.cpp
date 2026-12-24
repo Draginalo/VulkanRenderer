@@ -71,54 +71,6 @@ bool createFramebuffers(VkDevice logicalDevice, const std::vector<VkImageView>& 
 	return true;
 }
 
-bool beginSingleTimeCommandBuffer(VkDevice logicalDevice, VkCommandBuffer* pCommandBuffer, VkCommandPool commandPool)
-{
-	VkCommandBufferAllocateInfo cmdBufferAllocateInfo{};
-	cmdBufferAllocateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-	cmdBufferAllocateInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-	cmdBufferAllocateInfo.commandPool = commandPool;
-	cmdBufferAllocateInfo.commandBufferCount = 1;
-
-	vkAllocateCommandBuffers(logicalDevice, &cmdBufferAllocateInfo, pCommandBuffer);
-
-	VkCommandBufferBeginInfo cmdBufferBeginInfo{};
-	cmdBufferBeginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-	cmdBufferBeginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-
-	if (vkBeginCommandBuffer(*pCommandBuffer, &cmdBufferBeginInfo) != VK_SUCCESS)
-	{
-		return false;
-	}
-
-	return true;
-}
-
-bool endSingleTimeCommandBuffer(VkDevice logicalDevice, VkCommandBuffer commandBuffer, VkCommandPool commandPool, VkQueue submitQueue)
-{
-	if (vkEndCommandBuffer(commandBuffer) != VK_SUCCESS)
-	{
-		std::cout << "\nFailed to end single time command buffer..." << std::endl;
-		return false;
-	}
-
-	VkSubmitInfo submitInfo{};
-	submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-	submitInfo.commandBufferCount = 1;
-	submitInfo.pCommandBuffers = &commandBuffer;
-
-	if (vkQueueSubmit(submitQueue, 1, &submitInfo, VK_NULL_HANDLE) != VK_SUCCESS)
-	{
-		std::cout << "\nFailed to submit single time command buffer to queue..." << std::endl;
-		return false;
-	}
-
-	vkQueueWaitIdle(submitQueue);
-
-	vkFreeCommandBuffers(logicalDevice, commandPool, 1, &commandBuffer);
-
-	return true;
-}
-
 uint32_t findMemoryType(VkPhysicalDevice physicalDevice, uint32_t typeFilter, VkMemoryPropertyFlags properties)
 {
 	VkPhysicalDeviceMemoryProperties memoryProperties{};

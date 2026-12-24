@@ -155,6 +155,8 @@ private:
 	bool copyBuffer(VkBuffer srcBuffer, VkBuffer dstBuffer, VkDeviceSize size);
 	bool beginSingleTimeCommandBuffer(VkCommandBuffer& cmdBufferHandle);
 	bool submitSingleTimeCommandBuffer();
+	bool createTextureImage(VkImage& textureImage, VkDeviceMemory& textureImageMemory, const char* imageFilename, 
+		uint32_t& mipLevels);
 
 	UniformDescriptorManager mUniformDescriptorManager{};
 
