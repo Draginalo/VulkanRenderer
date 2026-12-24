@@ -14,6 +14,7 @@ struct BufferDrawerData {
 	#endif
 };
 
+//For drawing dynamic data
 class BufferDrawer : public Drawable {
 public:
 	void draw(VkCommandBuffer commandBuffer, uint32_t currFrame) const override;

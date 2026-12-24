@@ -79,6 +79,80 @@ bool VulkanManager::cleanupVulkan()
 	return false;
 }
 
+bool VulkanManager::recordCommandBuffers(uint32_t currFrame, uint32_t imageIndex)
+{
+	vkResetCommandBuffer(mCommandBuffers[currFrame], 0);
+
+	//Begins command buffer recording for rendering scene (TODO: Split up into multiple command buffers probobly,
+	// depending on being a graphics or compute pipeline perhaps)
+	VkCommandBufferBeginInfo beginCommandBuffInfo{};
+	beginCommandBuffInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+
+	if (vkBeginCommandBuffer(mCommandBuffers[currFrame], &beginCommandBuffInfo) != VK_SUCCESS)
+	{
+		std::cout << "\nFailed to begin recording command buffer..." << std::endl;
+		return false;
+	}
+
+	if (mUsingDynamicRendering)
+	{
+		//Transitions swap chain correct formats, accesses, and stages for rendering (as resolve attachment for msaa)
+		transitionImageLayout(mCommandBuffers[currFrame], mSwapChainImages[imageIndex], VK_IMAGE_LAYOUT_UNDEFINED,
+			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_2_NONE, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+			VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 1, nullptr);
+	}
+	//Loops though all active pipelines that are used by the drawables in the active scene
+	for (Pipeline* pipelineToRender : *mActiveRenderGraph.getOrderedActivePipelines())
+	{
+		//Binds next active pipeline
+		pipelineToRender->bindPipeline(mCommandBuffers[currFrame]);
+
+		//Binds pipeline specific descriptor sets
+		mUniformDescriptorManager.bindPipelineSpecificDescriptorSet(mCommandBuffers[currFrame], pipelineToRender,
+			currFrame);
+
+		//Injects memory barriers for next pipeline if they exist (for example if a graphics pipeline renders the result of a 
+		// compute pipeline)
+		handleInjectPipelineMemoryBarriers(mCommandBuffers[currFrame], pipelineToRender);
+
+		//Executes all drawable/executables (mesh rendering or compute dispatches) by material (or by pipeline for compute)
+		for (const Drawable* currDrawable :
+			mActiveRenderGraph.getRenderTree()[pipelineToRender])
+		{
+			pipelineToRender->recordPipelineCommands(mCommandBuffers[currFrame], currDrawable,
+				mSwapChainImages[imageIndex], mSwapChainImageViews[imageIndex], imageIndex, currFrame, fpCmdBeginRenderingKHR,
+				fpCmdEndRenderingKHR);
+		}
+	}
+
+	if (mUpdateGUICallback != nullptr) { mUpdateGUICallback(); }
+
+	if (mUsingDynamicRendering)
+	{
+		//Renders ImGui
+		mGUIHandler.renderGUI_DynamicRender(mCommandBuffers[currFrame], mSwapChainImageExtent, mSwapChainImageViews[imageIndex],
+			fpCmdBeginRenderingKHR, fpCmdEndRenderingKHR);
+
+		//Transitions swap chain image to the correct formats, accesses, and stages for presenting
+		transitionImageLayout(mCommandBuffers[currFrame], mSwapChainImages[imageIndex], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+			VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_2_NONE,
+			VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT,
+			VK_IMAGE_ASPECT_COLOR_BIT, 1, fpCmdPipelineBarrier2);
+	}
+	else
+	{
+		mGUIHandler.renderGUI(mCommandBuffers[currFrame], imageIndex, mSwapChainImageExtent);
+	}
+
+	if (vkEndCommandBuffer(mCommandBuffers[currFrame]) != VK_SUCCESS)
+	{
+		std::cout << "\nFailed to end command buffer recording..." << std::endl;
+		return false;
+	}
+
+	return true;
+}
+
 VulkanManager::DrawResult VulkanManager::drawFrame()
 {
 	VkSubmitInfo submitInfo{};
@@ -104,77 +178,15 @@ VulkanManager::DrawResult VulkanManager::drawFrame()
 
 	//Resets fence for next frame
 	vkResetFences(mLogicalDevice, 1, &mWhileRenderingFences[mCurrentFrame]);
-	vkResetCommandBuffer(mCommandBuffers[mCurrentFrame], 0);
-
-	//Begins command buffer recording for rendering scene (TODO: Split up into multiple command buffers probobly,
-	// depending on being a graphics or compute pipeline perhaps)
-	VkCommandBufferBeginInfo beginCommandBuffInfo{};
-	beginCommandBuffInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-
-	if (vkBeginCommandBuffer(mCommandBuffers[mCurrentFrame], &beginCommandBuffInfo) != VK_SUCCESS)
-	{
-		std::cout << "\nFailed to begin recording command buffer..." << std::endl;
-		return FAILED;
-	}
-
-	if (mUsingDynamicRendering)
-	{
-		//Transitions swap chain correct formats, accesses, and stages for rendering (as resolve attachment for msaa)
-		transitionImageLayout(mCommandBuffers[mCurrentFrame], mSwapChainImages[imageIndex], VK_IMAGE_LAYOUT_UNDEFINED,
-			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_2_NONE, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-			VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 1, nullptr);
-	}
-	//Loops though all active pipelines that are used by the drawables in the active scene
+	
+	//Updates the uniform buffer data all active pipelines by copying updated data into buffers
 	for (Pipeline* pipelineToRender : *mActiveRenderGraph.getOrderedActivePipelines())
 	{
-		//Updates the uniform buffer data of the current pipeline by copying updated data into buffers
 		mUniformDescriptorManager.updatePipelineSpecificUniformBuffer(pipelineToRender, mCurrentFrame);
-
-		//Binds next active pipeline
-		pipelineToRender->bindPipeline(mCommandBuffers[mCurrentFrame]);
-
-		//Binds pipeline specific descriptor sets
-		mUniformDescriptorManager.bindPipelineSpecificDescriptorSet(mCommandBuffers[mCurrentFrame], pipelineToRender,
-			mCurrentFrame);
-
-		//Injects memory barriers for next pipeline if they exist (for example if a graphics pipeline renders the result of a 
-		// compute pipeline)
-		handleInjectPipelineMemoryBarriers(mCommandBuffers[mCurrentFrame], pipelineToRender);
-
-		//Executes all drawable/executables (mesh rendering or compute dispatches) by material (or by pipeline for compute)
-		for (const Drawable* currDrawable :
-			mActiveRenderGraph.getRenderTree()[pipelineToRender])
-		{
-			pipelineToRender->recordPipelineCommands(mCommandBuffers[mCurrentFrame], currDrawable,
-				mSwapChainImages[imageIndex], mSwapChainImageViews[imageIndex], imageIndex, mCurrentFrame, fpCmdBeginRenderingKHR,
-				fpCmdEndRenderingKHR);
-		}
 	}
 
-	if (mUpdateGUICallback != nullptr) { mUpdateGUICallback(); }
-
-	if (mUsingDynamicRendering)
-	{
-		//Renders ImGui
-		mGUIHandler.renderGUI_DynamicRender(mCommandBuffers[mCurrentFrame], mSwapChainImageExtent, mSwapChainImageViews[imageIndex],
-			fpCmdBeginRenderingKHR, fpCmdEndRenderingKHR);
-
-		//Transitions swap chain image to the correct formats, accesses, and stages for presenting
-		transitionImageLayout(mCommandBuffers[mCurrentFrame], mSwapChainImages[imageIndex], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-			VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_2_NONE,
-			VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT,
-			VK_IMAGE_ASPECT_COLOR_BIT, 1, fpCmdPipelineBarrier2);
-	}
-	else
-	{
-		mGUIHandler.renderGUI(mCommandBuffers[mCurrentFrame], imageIndex, mSwapChainImageExtent);
-	}
-
-	if (vkEndCommandBuffer(mCommandBuffers[mCurrentFrame]) != VK_SUCCESS)
-	{
-		std::cout << "\nFailed to end command buffer recording..." << std::endl;
-		return FAILED;
-	}
+	//Re-records command buffers because some draw data depends on the current frame (BufferDrawer) and drawables could change
+	if (!recordCommandBuffers(mCurrentFrame, imageIndex)) { return FAILED; }
 
 	std::vector<VkSemaphore> waitSemaphores = { mImageAvailableSemaphores[mCurrentFrame] };
 

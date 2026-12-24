@@ -71,6 +71,7 @@ public:
 	using UpdateGUICallback = std::function<void()>;
 
 	bool initVulkan(GLFWwindow* window, uint32_t maxFramesInFlight);
+	bool recordCommandBuffers(uint32_t currFrame, uint32_t imageIndex);
 	DrawResult drawFrame();
 	void markFramebuffersResized();
 	bool createImageResources(const VkImageCreateInfo& imageCreateInfo, VkImageAspectFlags aspectFlags, VkImage& image, 
@@ -220,7 +221,7 @@ private:
 
 	bool mRenderingParticles = true;
 	bool mFramebuffersResized = false;
-	bool mUsingDynamicRendering = true;
+	bool mUsingDynamicRendering = false;
 
 	//Extra padding for x64 since x64 does not align to 16 but x86 does
 	#if defined(_WIN64) || defined(__x86_64__)

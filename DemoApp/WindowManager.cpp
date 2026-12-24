@@ -1,13 +1,13 @@
 #include "WindowManager.hpp"
 
-bool WindowManager::initWindow()
+bool WindowManager::initWindow(const char* title)
 {
 	glfwInit();
 
 	glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
 	glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
 
-	mpWindow = glfwCreateWindow(WIDTH, HEIGHT, "Vulkan Renderer", nullptr, nullptr);
+	mpWindow = glfwCreateWindow(WIDTH, HEIGHT, title, nullptr, nullptr);
 
 	std::cout << "Window succesfully created" << std::endl;
 

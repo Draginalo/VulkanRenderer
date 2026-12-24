@@ -322,7 +322,7 @@ bool GraphicsPipeline::createPipelineFramebuffers(VkDevice logicalDevice, const 
 		outputIndex = (int)attachmentViews.size() - 1;
 	}
 
-	return createFramebuffers(logicalDevice, swapChainImageViews, attachmentViews, (uint32_t)(outputIndex), mRenderExtent,
+	return createFramebuffers_FIF(logicalDevice, swapChainImageViews, attachmentViews, (uint32_t)(outputIndex), mRenderExtent,
 		mFramebuffers, mRenderPass);
 }
 

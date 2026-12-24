@@ -7,7 +7,7 @@
 bool createBuffer(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, VkDeviceSize size, VkBufferUsageFlags usage,
 	VkMemoryPropertyFlags properties, VkBuffer& buffer, VkDeviceMemory& bufferMemory);
 
-bool createFramebuffers(VkDevice logicalDevice, const std::vector<VkImageView>& swapChainImageViews,
+bool createFramebuffers_FIF(VkDevice logicalDevice, const std::vector<VkImageView>& swapChainImageViews,
 	std::vector<VkImageView>& attachments, uint32_t swapChainAttachmentIndex,
 	VkExtent2D extent, std::vector<VkFramebuffer>& framebuffers, VkRenderPass renderPass);
 

@@ -9,6 +9,7 @@
 #include "VulkanCore/Helpers/VertexInputData.hpp"
 #include "Drawable.hpp"
 
+//For drawing loaded (immutable) mesh data
 class Mesh : public Drawable {
 public:
 	~Mesh() {}

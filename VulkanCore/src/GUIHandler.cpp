@@ -146,7 +146,7 @@ bool GUIHandler::createGUIRenderPassData(VkDevice logicalDevice, VkFormat colorF
 	}
 
 	std::vector<VkImageView> attachmentViews = { VK_NULL_HANDLE };
-	return createFramebuffers(logicalDevice, swapChainImageViews, attachmentViews, 0, renderExtent, mImGUIFramebuffers, 
+	return createFramebuffers_FIF(logicalDevice, swapChainImageViews, attachmentViews, 0, renderExtent, mImGUIFramebuffers, 
 		mImGUIRenderPass);
 }
 
@@ -166,7 +166,7 @@ void GUIHandler::changeGUIRenderExtent(VkExtent2D extent, VkDevice logicalDevice
 	mImGUIFramebuffers.clear();
 
 	std::vector<VkImageView> attachmentViews = { VK_NULL_HANDLE };
-	createFramebuffers(logicalDevice, swapChainImageViews, attachmentViews, 0, extent, mImGUIFramebuffers, mImGUIRenderPass);
+	createFramebuffers_FIF(logicalDevice, swapChainImageViews, attachmentViews, 0, extent, mImGUIFramebuffers, mImGUIRenderPass);
 }
 
 void GUIHandler::shutDownGUI()

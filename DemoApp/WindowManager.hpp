@@ -9,7 +9,7 @@ constexpr uint32_t HEIGHT = 600;
 
 class WindowManager {
 public:
-	bool initWindow();
+	bool initWindow(const char* title);
 
 	void pollWindowEvents();
 
