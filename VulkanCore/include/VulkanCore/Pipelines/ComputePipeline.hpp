@@ -13,7 +13,8 @@ class ComputePipeline : public Pipeline {
 public:
 	ComputePipeline();
 
-	bool creatPipeline(VkDevice logicalDevice, glm::uvec3 groupCount, glm::uvec3 groupCountDivisor);
+	bool creatPipeline(VkDevice logicalDevice, VkShaderModule computeShaderModule, glm::uvec3 groupCount,
+		glm::uvec3 groupCountDivisor);
 	void bindPipeline(VkCommandBuffer commandBuffer) override;
 	bool recordPipelineCommands(VkCommandBuffer commandBuffer, const Drawable* drawable, VkImage& swapChainImage, 
 		VkImageView& swapChainImageView, uint32_t imageIndex, uint32_t currFrame, void (__stdcall *fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*),

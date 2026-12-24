@@ -744,6 +744,25 @@ bool VulkanManager::loadMeshFromFile(const char* path, Mesh& mesh)
 	return res;
 }
 
+bool VulkanManager::loadShaderModule(const char* path, VkShaderModule& module)
+{
+	std::vector<char> shaderByteCode = {};
+	if (!readShaderFile(path, shaderByteCode)) { return false; }
+
+	VkShaderModuleCreateInfo shaderModuleCreateInfo{};
+	shaderModuleCreateInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+	shaderModuleCreateInfo.codeSize = shaderByteCode.size();
+	shaderModuleCreateInfo.pCode = reinterpret_cast<const uint32_t*>(shaderByteCode.data());
+
+	if (vkCreateShaderModule(mLogicalDevice, &shaderModuleCreateInfo, nullptr, &module) != VK_SUCCESS)
+	{
+		std::cout << "\nFailed to create shader module..." << std::endl;
+		return false;
+	}
+
+	return true;
+}
+
 bool VulkanManager::loadDescriptorSets(const std::vector<AddDescriptorSetData>& descriptorSetsData, uint32_t framesInFlight)
 {
 	for (const AddDescriptorSetData& setData : descriptorSetsData)

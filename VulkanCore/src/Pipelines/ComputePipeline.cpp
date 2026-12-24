@@ -2,7 +2,8 @@
 
 ComputePipeline::ComputePipeline() : Pipeline(true) {}
 
-bool ComputePipeline::creatPipeline(VkDevice logicalDevice, glm::uvec3 groupCount, glm::uvec3 groupCountDivisor)
+bool ComputePipeline::creatPipeline(VkDevice logicalDevice, VkShaderModule computeShaderModule, glm::uvec3 groupCount,
+	glm::uvec3 groupCountDivisor)
 {
 	if (!mPipelineDescriptorSets.empty() && mPipelineDescriptorSets[0]->getDescriptorSetLayout() == VK_NULL_HANDLE)
 	{
@@ -26,11 +27,6 @@ bool ComputePipeline::creatPipeline(VkDevice logicalDevice, glm::uvec3 groupCoun
 		return false;
 	}
 
-	//TODO: Allow for passing of compute shaders to assign to pipeline like graphics pipelines
-	auto computeShaderCode = readShaderFile("Assets/Shaders/ByteEncoded/ComputeParticles_CS.spv");
-
-	VkShaderModule computeShaderModule = createShaderModule(logicalDevice, computeShaderCode);
-
 	VkPipelineShaderStageCreateInfo computeShaderStageInfo{};
 	computeShaderStageInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
 	computeShaderStageInfo.stage = VK_SHADER_STAGE_COMPUTE_BIT;
@@ -47,8 +43,6 @@ bool ComputePipeline::creatPipeline(VkDevice logicalDevice, glm::uvec3 groupCoun
 		std::cout << "\nFailed to create compute pipeline..." << std::endl;
 		return false;
 	}
-
-	vkDestroyShaderModule(logicalDevice, computeShaderModule, nullptr);
 
 	mGroupCount = groupCount;
 	mGroupCountDivisor = groupCountDivisor;

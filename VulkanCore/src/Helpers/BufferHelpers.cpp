@@ -1,4 +1,5 @@
 #include "VulkanCore/Helpers/BufferHelpers.hpp"
+#include <fstream>
 
 bool createBuffer(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, VkDeviceSize size,
 	VkBufferUsageFlags usage, VkMemoryPropertyFlags properties, VkBuffer& buffer, VkDeviceMemory& bufferMemory)
@@ -156,4 +157,25 @@ uint32_t findMemoryType(VkPhysicalDevice physicalDevice, uint32_t typeFilter, Vk
 
 	throw std::runtime_error("Failed to find suitable memory type...");
 	//return UINT32_MAX;
+}
+
+bool readShaderFile(const char* filepath, std::vector<char>& buffer)
+{
+	std::ifstream file(filepath, std::ios::ate | std::ios::binary);
+
+	if (!file.is_open())
+	{
+		std::cout << "\nFailed to open file: " << filepath << std::endl;
+		return false;
+	}
+
+	std::streamsize fileSize = (std::streamsize)file.tellg();
+	buffer.resize(static_cast<size_t>(fileSize));
+
+	file.seekg(0);
+	file.read(buffer.data(), fileSize);
+
+	file.close();
+
+	return true;
 }

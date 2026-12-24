@@ -4,8 +4,7 @@
 #include "VulkanCore/Helpers/BufferHelpers.hpp"
 
 bool GraphicsPipeline::createPipeline(VkDevice logicalDevice, VkExtent2D viewportExtent, ConfigurablePipelineValues configValues,
-	const char* vertShaderFilepath, const char* fragShaderFilepath, VertexInputData vertexInputData, 
-	std::vector<VkImageView> swapChainImageViews, bool usingDynamicRendering)
+	VertexInputData vertexInputData, std::vector<VkImageView> swapChainImageViews, bool usingDynamicRendering)
 {
 	if (!mPipelineDescriptorSets.empty() && mPipelineDescriptorSets[0]->getDescriptorSetLayout() == VK_NULL_HANDLE)
 	{
@@ -44,28 +43,16 @@ bool GraphicsPipeline::createPipeline(VkDevice logicalDevice, VkExtent2D viewpor
 		return false;
 	}
 
-	std::vector<char> vertShaderCode;
-	std::vector<char> fragShaderCode;
-
-	vertShaderCode = readShaderFile(vertShaderFilepath);
-	fragShaderCode = readShaderFile(fragShaderFilepath);
-
-	VkShaderModule vertShaderModule = createShaderModule(logicalDevice, vertShaderCode);
-	VkShaderModule fragShaderModule = createShaderModule(logicalDevice, fragShaderCode);
-
-	VkPipelineShaderStageCreateInfo vertShaderStageCreateInfo{};
-	vertShaderStageCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-	vertShaderStageCreateInfo.stage = VK_SHADER_STAGE_VERTEX_BIT;
-	vertShaderStageCreateInfo.module = vertShaderModule;
-	vertShaderStageCreateInfo.pName = "main";
-
-	VkPipelineShaderStageCreateInfo fragShaderStageCreateInfo{};
-	fragShaderStageCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-	fragShaderStageCreateInfo.stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-	fragShaderStageCreateInfo.module = fragShaderModule;
-	fragShaderStageCreateInfo.pName = "main";
-
-	VkPipelineShaderStageCreateInfo shaderStages[] = { vertShaderStageCreateInfo, fragShaderStageCreateInfo };
+	std::vector<VkPipelineShaderStageCreateInfo> shaderStages = {};
+	for (uint32_t i = 0; i < configValues.shaderStages; i++)
+	{
+		shaderStages.push_back({});
+		VkPipelineShaderStageCreateInfo& vertShaderStageCreateInfo = shaderStages.back();
+		vertShaderStageCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+		vertShaderStageCreateInfo.stage = configValues.pShaderStages[i].stage;
+		vertShaderStageCreateInfo.module = configValues.pShaderStages[i].shaderModule;
+		vertShaderStageCreateInfo.pName = "main";
+	}
 
 	std::vector<VkDynamicState> dynamicStates{
 		VK_DYNAMIC_STATE_VIEWPORT,
@@ -187,8 +174,8 @@ bool GraphicsPipeline::createPipeline(VkDevice logicalDevice, VkExtent2D viewpor
 
 	VkGraphicsPipelineCreateInfo graphicsPipelineCreateInfo{};
 	graphicsPipelineCreateInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-	graphicsPipelineCreateInfo.stageCount = 2;
-	graphicsPipelineCreateInfo.pStages = shaderStages;
+	graphicsPipelineCreateInfo.stageCount = static_cast<uint32_t>(shaderStages.size());
+	graphicsPipelineCreateInfo.pStages = shaderStages.data();
 	graphicsPipelineCreateInfo.pVertexInputState = &vertexInputInfo;
 	graphicsPipelineCreateInfo.pInputAssemblyState = &assemblyInputInfo;
 	graphicsPipelineCreateInfo.pViewportState = &viewportCreateInfo;
@@ -218,9 +205,6 @@ bool GraphicsPipeline::createPipeline(VkDevice logicalDevice, VkExtent2D viewpor
 		std::cout << "\nFailed to create graphics pipeline..." << std::endl;
 		return false;
 	}
-
-	vkDestroyShaderModule(logicalDevice, vertShaderModule, nullptr);
-	vkDestroyShaderModule(logicalDevice, fragShaderModule, nullptr);
 
 	return true;
 }

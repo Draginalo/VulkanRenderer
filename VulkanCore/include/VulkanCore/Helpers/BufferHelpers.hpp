@@ -18,3 +18,5 @@ bool beginSingleTimeCommandBuffer(VkDevice logicalDevice, VkCommandBuffer* pComm
 bool endSingleTimeCommandBuffer(VkDevice logicalDevice, VkCommandBuffer commandBuffer, VkCommandPool commandPool, VkQueue submitQueue);
 
 uint32_t findMemoryType(VkPhysicalDevice physicalDevice, uint32_t typeFilter, VkMemoryPropertyFlags properties);
+
+bool readShaderFile(const char* filepath, std::vector<char>& buffer);

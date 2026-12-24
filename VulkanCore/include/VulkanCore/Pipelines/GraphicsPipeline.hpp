@@ -39,11 +39,12 @@ struct PipelineAttachmentData
 struct ConfigurablePipelineValues {
 	std::vector<PipelineAttachmentData> attachmentData;
 
+	ShaderData* pShaderStages;
+	uint32_t shaderStages;
+
 	VkPrimitiveTopology primitiveTopology;
 	VkBool32 depthWriteEnabled;
 	VkSampleCountFlagBits samples;
-
-	uint8_t padding[4];
 };
 
 class GraphicsPipeline : public Pipeline {
@@ -54,8 +55,7 @@ public:
 	GraphicsPipeline& operator=(const GraphicsPipeline& other) = default;
 
 	bool createPipeline(VkDevice logicalDevice, VkExtent2D viewportExtent, ConfigurablePipelineValues configValues,
-		const char* vertShaderFilepath, const char* fragShaderFilepath, VertexInputData vertexInputData, 
-		std::vector<VkImageView> swapChainImageViews, bool usingDynamicRendering);
+		VertexInputData vertexInputData, std::vector<VkImageView> swapChainImageViews, bool usingDynamicRendering);
 	bool createRenderPass(VkDevice logicalDevice);
 	bool createPipelineFramebuffers(VkDevice logicalDevice, const std::vector<VkImageView>& swapChainImageViews);
 

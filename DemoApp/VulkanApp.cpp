@@ -12,6 +12,26 @@ bool VulkanApp::init(GLFWwindow* window)
 		return false;
 	}
 
+	mShaders.push_back({});
+	mVM.loadShaderModule("Assets/Shaders/ByteEncoded/RenderModel_VS.spv", mShaders.back().shaderModule);
+	mShaders.back().stage = VK_SHADER_STAGE_VERTEX_BIT;
+
+	mShaders.push_back({});
+	mVM.loadShaderModule("Assets/Shaders/ByteEncoded/RenderModel_FS.spv", mShaders.back().shaderModule);
+	mShaders.back().stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+
+	mShaders.push_back({});
+	mVM.loadShaderModule("Assets/Shaders/ByteEncoded/RenderParticles_VS.spv", mShaders.back().shaderModule);
+	mShaders.back().stage = VK_SHADER_STAGE_VERTEX_BIT;
+
+	mShaders.push_back({});
+	mVM.loadShaderModule("Assets/Shaders/ByteEncoded/RenderParticles_FS.spv", mShaders.back().shaderModule);
+	mShaders.back().stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+
+	mShaders.push_back({});
+	mVM.loadShaderModule("Assets/Shaders/ByteEncoded/ComputeParticles_CS.spv", mShaders.back().shaderModule);
+	mShaders.back().stage = VK_SHADER_STAGE_COMPUTE_BIT;
+
 	mDepthFormat = mVM.findDepthFormat();
 	VkExtent2D swapChainExtent = mVM.getSwapChainExtent();
 
@@ -170,20 +190,23 @@ bool VulkanApp::init(GLFWwindow* window)
 
 	attachmentData.push_back(nextAttachmentData);
 
+	std::array<ShaderData, 2> gp1Shaders = { mShaders[0], mShaders[1] };
+
 	//Defiens config values for scene 1 graphics pipeline creation, including shaders and the vertex input data for the vertex shader
 	ConfigurablePipelineValues configValues{};
 	configValues.samples = mVM.getPhysicalDeviceManager().getMsaaSampleCount();
 	configValues.primitiveTopology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 	configValues.depthWriteEnabled = true;
 	configValues.attachmentData = attachmentData;
-
-	const char* vertShader = "Assets/Shaders/ByteEncoded/RenderModel_VS.spv";
-	const char* fragShader = "Assets/Shaders/ByteEncoded/RenderModel_FS.spv";
+	configValues.pShaderStages = gp1Shaders.data();
+	configValues.shaderStages = static_cast<uint32_t>(gp1Shaders.size());
 
 	VertexInputData vertexInputInfo = mHouseMesh.getVertexInputData();
 
-	mGraphicsPipelineStorageList[0].createPipeline(mVM.getLogicalDevice(), swapChainExtent, configValues, vertShader, 
-		fragShader, vertexInputInfo, mVM.getSwapChainImageViews(), mVM.getUsingDynamicRendering());
+	mGraphicsPipelineStorageList[0].createPipeline(mVM.getLogicalDevice(), swapChainExtent, configValues, vertexInputInfo,
+		mVM.getSwapChainImageViews(), mVM.getUsingDynamicRendering());
+
+	std::array<ShaderData, 2> gp2Shaders = { mShaders[2], mShaders[3] };
 
 	//Defiens config values for scene 2 graphics pipeline creation
 	configValues = {};
@@ -191,17 +214,17 @@ bool VulkanApp::init(GLFWwindow* window)
 	configValues.primitiveTopology = VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
 	configValues.depthWriteEnabled = false;
 	configValues.attachmentData = attachmentData;
-
-	vertShader = "Assets/Shaders/ByteEncoded/RenderParticles_VS.spv";
-	fragShader = "Assets/Shaders/ByteEncoded/RenderParticles_FS.spv";
+	configValues.pShaderStages = gp2Shaders.data();
+	configValues.shaderStages = static_cast<uint32_t>(gp2Shaders.size());
 
 	vertexInputInfo = Particle2D::getParticleInputData();
 
-	mGraphicsPipelineStorageList[1].createPipeline(mVM.getLogicalDevice(), swapChainExtent, configValues, vertShader, 
-		fragShader, vertexInputInfo, mVM.getSwapChainImageViews(), mVM.getUsingDynamicRendering());
+	mGraphicsPipelineStorageList[1].createPipeline(mVM.getLogicalDevice(), swapChainExtent, configValues,
+		vertexInputInfo, mVM.getSwapChainImageViews(), mVM.getUsingDynamicRendering());
 
 	//Creates scene 2 compute pipeline
-	mComputePipelineStorageList[0].creatPipeline(mVM.getLogicalDevice(), glm::uvec3(PARTICLE_COUNT, 1, 1), glm::uvec3(256, 1, 1));
+	mComputePipelineStorageList[0].creatPipeline(mVM.getLogicalDevice(), mShaders[4].shaderModule, 
+		glm::uvec3(PARTICLE_COUNT, 1, 1), glm::uvec3(256, 1, 1));
 
 	BufferDrawerData particleDrawData{};
 	particleDrawData.numVertices = PARTICLE_COUNT;
@@ -486,21 +509,24 @@ void VulkanApp::handlePipelineChanges()
 
 		attachmentData.push_back(nextAttachmentData);
 
+		std::array<ShaderData, 2> gp1Shaders = { mShaders[0], mShaders[1] };
+
 		//Defiens config values for scene 1 graphics pipeline creation, including shaders and the vertex input data for the vertex shader
 		ConfigurablePipelineValues configValues{};
 		configValues.samples = mVM.getPhysicalDeviceManager().getMsaaSampleCount();
 		configValues.primitiveTopology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 		configValues.depthWriteEnabled = true;
 		configValues.attachmentData = attachmentData;
-
-		const char* vertShader = "Assets/Shaders/ByteEncoded/RenderModel_VS.spv";
-		const char* fragShader = "Assets/Shaders/ByteEncoded/RenderModel_FS.spv";
+		configValues.pShaderStages = gp1Shaders.data();
+		configValues.shaderStages = static_cast<uint32_t>(gp1Shaders.size());
 
 		VkExtent2D swapChainExtent = mVM.getSwapChainExtent();
 		VertexInputData vertexInputInfo = mHouseMesh.getVertexInputData();
 
-		mGraphicsPipelineStorageList[0].createPipeline(mVM.getLogicalDevice(), swapChainExtent, configValues, vertShader,
-			fragShader, vertexInputInfo, mVM.getSwapChainImageViews(), mVM.getUsingDynamicRendering());
+		mGraphicsPipelineStorageList[0].createPipeline(mVM.getLogicalDevice(), swapChainExtent, configValues, vertexInputInfo,
+			mVM.getSwapChainImageViews(), mVM.getUsingDynamicRendering());
+
+		std::array<ShaderData, 2> gp2Shaders = { mShaders[2], mShaders[3] };
 
 		//Defiens config values for scene 2 graphics pipeline creation
 		configValues = {};
@@ -508,14 +534,13 @@ void VulkanApp::handlePipelineChanges()
 		configValues.primitiveTopology = VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
 		configValues.depthWriteEnabled = false;
 		configValues.attachmentData = attachmentData;
-
-		vertShader = "Assets/Shaders/ByteEncoded/RenderParticles_VS.spv";
-		fragShader = "Assets/Shaders/ByteEncoded/RenderParticles_FS.spv";
+		configValues.pShaderStages = gp2Shaders.data();
+		configValues.shaderStages = static_cast<uint32_t>(gp2Shaders.size());
 
 		vertexInputInfo = Particle2D::getParticleInputData();
 
-		mGraphicsPipelineStorageList[1].createPipeline(mVM.getLogicalDevice(), swapChainExtent, configValues, vertShader,
-			fragShader, vertexInputInfo, mVM.getSwapChainImageViews(), mVM.getUsingDynamicRendering());
+		mGraphicsPipelineStorageList[1].createPipeline(mVM.getLogicalDevice(), swapChainExtent, configValues,
+			vertexInputInfo, mVM.getSwapChainImageViews(), mVM.getUsingDynamicRendering());
 
 		mSwitchingRenderMethod = false;
 	}
@@ -553,6 +578,11 @@ void VulkanApp::updateGUI()
 
 void VulkanApp::cleanup()
 {
+	for (size_t i = 0; i < mShaders.size(); i++)
+	{
+		vkDestroyShaderModule(mVM.getLogicalDevice(), mShaders[i].shaderModule, nullptr);
+	}
+
 	vkDestroySampler(mVM.getLogicalDevice(), mTextureSampler, nullptr);
 	vkDestroyImageView(mVM.getLogicalDevice(), mTextureImageView, nullptr);
 	vkDestroyImage(mVM.getLogicalDevice(), mTextureImage, nullptr);

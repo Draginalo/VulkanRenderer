@@ -9,7 +9,6 @@
 #include <complex>
 #include <initializer_list>
 #include <iostream>
-#include <fstream>
 #include <vector>
 
 class Pipeline;
@@ -30,13 +29,19 @@ struct PipelineDependencyInfo {
 	std::vector<VkBufferMemoryBarrier2> buffMemBarriers;
 };
 
+struct ShaderData
+{
+	VkShaderModule shaderModule;
+	VkShaderStageFlagBits stage;
+
+private:
+	uint8_t padding[4] = {};
+};
+
 class Pipeline {
 public:
 	Pipeline(bool isComputePipeline = false);
 	virtual ~Pipeline() = default;
-
-	std::vector<char> readShaderFile(const char* filepath);
-	VkShaderModule createShaderModule(VkDevice logicalDevice, const std::vector<char>& shaderByteCode);
 
 	void setPipelineDescriptorSets(std::vector<const DescriptorSetData*> sets);
 

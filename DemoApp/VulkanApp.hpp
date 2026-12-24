@@ -41,6 +41,7 @@ private:
 
 	std::vector<GraphicsPipeline> mGraphicsPipelineStorageList{};
 	std::vector<ComputePipeline> mComputePipelineStorageList{};
+	std::vector<ShaderData> mShaders{};
 
 	//Main depth attachment data
 	VkImage mDepthImage = VK_NULL_HANDLE;

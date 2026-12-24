@@ -80,6 +80,7 @@ public:
 		VkDeviceMemory& textureImageMemory);
 	VkFormat findDepthFormat();
 	bool loadMeshFromFile(const char* path, Mesh& mesh);
+	bool loadShaderModule(const char* path, VkShaderModule& module);
 	bool loadDescriptorSets(const std::vector<AddDescriptorSetData>& descriptorSetsData, uint32_t framesInFlight);
 	void setUpdateGUICallback(UpdateGUICallback callback);
 
@@ -210,7 +211,7 @@ private:
 
 	bool mRenderingParticles = true;
 	bool mFramebuffersResized = false;
-	bool mUsingDynamicRendering = false;
+	bool mUsingDynamicRendering = true;
 
 	//Extra padding for x64 since x64 does not align to 16 but x86 does
 	#if defined(_WIN64) || defined(__x86_64__)
