@@ -2,79 +2,18 @@
 #include "VulkanCore/Helpers/BufferHelpers.hpp"
 #include "VulkanCore/Helpers/ModelHelpers.hpp"
 
-bool Mesh::createVertexBuffer(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, VkCommandPool commandPool,
-	VkQueue submitQueue, const void* vertexData, VkDeviceSize vertexBufferSize, VertexInputData vertexInputData)
+void Mesh::assignVertexBuffer(VkBuffer vertexBuff, VkDeviceMemory vertexBuffMem, VertexInputData vertexInputData)
 {
 	mVertexInputData = vertexInputData;
-
-	VkBuffer stagingBuffer;
-	VkDeviceMemory stagingBufferMemory;
-
-	if (!createBuffer(logicalDevice, physicalDevice, vertexBufferSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, stagingBuffer, stagingBufferMemory))
-	{
-		return false;
-	}
-
-	void* data;
-	vkMapMemory(logicalDevice, stagingBufferMemory, 0, vertexBufferSize, 0, &data);
-	memcpy(data, vertexData, (size_t)vertexBufferSize);
-	vkUnmapMemory(logicalDevice, stagingBufferMemory);
-
-	if (!createBuffer(logicalDevice, physicalDevice, vertexBufferSize, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
-		VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, mVertexBuffer, mVertexBufferMemory))
-	{
-		return false;
-	}
-
-	//Copies vertex data from cpu staging buffer to gpu local memory buffer
-	if (!copyBuffer(logicalDevice, stagingBuffer, mVertexBuffer, vertexBufferSize, commandPool, submitQueue))
-	{
-		return false;
-	}
-
-	vkDestroyBuffer(logicalDevice, stagingBuffer, nullptr);
-	vkFreeMemory(logicalDevice, stagingBufferMemory, nullptr);
-
-	return true;
+	mVertexBuffer = vertexBuff;
+	mVertexBufferMemory = vertexBuffMem;
 }
 
-bool Mesh::createIndeciesBuffer(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, VkCommandPool commandPool, 
-	VkQueue submitQueue, std::vector<uint32_t>& indecies)
+void Mesh::assignIndeciesBuffer(VkBuffer indeciesBuff, VkDeviceMemory indeciesBuffMem, uint32_t numIndecies)
 {
-	mNumIndecies = static_cast<uint32_t>(indecies.size());
-	VkDeviceSize bufferSize = sizeof(indecies[0]) * mNumIndecies;
-
-	VkBuffer stagingBuffer;
-	VkDeviceMemory stagingBufferMemory;
-
-	if (!createBuffer(logicalDevice, physicalDevice, bufferSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, stagingBuffer, stagingBufferMemory))
-	{
-		return false;
-	}
-
-	void* data;
-	vkMapMemory(logicalDevice, stagingBufferMemory, 0, bufferSize, 0, &data);
-	memcpy(data, indecies.data(), (size_t)bufferSize);
-	vkUnmapMemory(logicalDevice, stagingBufferMemory);
-
-	if (!createBuffer(logicalDevice, physicalDevice, bufferSize, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
-		VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, mIndeciesBuffer, mIndeciesBufferMemory))
-	{
-		return false;
-	}
-
-	//Copies vertex data from cpu staging buffer to gpu local memory buffer
-	if (!copyBuffer(logicalDevice, stagingBuffer, mIndeciesBuffer, bufferSize, commandPool, submitQueue))
-	{
-		return false;
-	}
-
-	vkDestroyBuffer(logicalDevice, stagingBuffer, nullptr);
-	vkFreeMemory(logicalDevice, stagingBufferMemory, nullptr);
-
-	return true;
+	mNumIndecies = numIndecies;
+	mIndeciesBuffer = indeciesBuff;
+	mIndeciesBufferMemory = indeciesBuffMem;
 }
 
 void Mesh::cleanupBuffers(VkDevice logicalDevice)

@@ -3,7 +3,6 @@
 #include <glm/glm.hpp>
 
 #include "Pipelines/GraphicsPipeline.hpp"
-#include "Mesh/Mesh3D.hpp"
 #include "UniformDescriptorHandlers/UniformDescriptorManager.hpp"
 
 struct Transform {
@@ -18,16 +17,16 @@ struct Transform {
 class GameObject {
 public:
 	GameObject();
-	GameObject(const Material* pMaterial, const Mesh3D* pMeshToRender);
+	GameObject(const Material* pMaterial, const Mesh* pMeshToRender);
 
 	const Material* getMaterial() const;
-	const Mesh3D* getMesh() const;
+	const Mesh* getMesh() const;
 
 private:
 	//UniformDescriptorManager mUniformDescriptorManager;
 
 	const Material* mpMaterial = nullptr;
-	const Mesh3D* mpMeshToRender = nullptr;
+	const Mesh* mpMeshToRender = nullptr;
 
 	Transform mTranform;
 

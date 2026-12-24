@@ -371,6 +371,17 @@ VkRenderPassBeginInfo GraphicsPipeline::getRenderPassBeginInfo(uint32_t framebuf
 void GraphicsPipeline::bindPipeline(VkCommandBuffer commandBuffer)
 {
 	vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, mPipeline);
+
+	if (mDynamicRenderingEnabled)
+	{
+		//Handles manual image transitions for attachments when using dynamic rendering
+		for (const PipelineAttachmentData& attachmentInfo : mAttachments)
+		{
+			transitionImageLayout(commandBuffer, attachmentInfo.image, attachmentInfo.oldLayout,
+				attachmentInfo.newLayout, attachmentInfo.srcAccessMask, attachmentInfo.dstAccessMask, attachmentInfo.srcStageMask,
+				attachmentInfo.dstStageMask, attachmentInfo.aspectMask, attachmentInfo.mipLevels, nullptr);
+		}
+	}
 }
 
 bool GraphicsPipeline::recordPipelineCommands(VkCommandBuffer commandBuffer, const Drawable* drawable, 
@@ -387,13 +398,9 @@ bool GraphicsPipeline::recordPipelineCommands(VkCommandBuffer commandBuffer, con
 		std::vector<VkRenderingAttachmentInfoKHR> colorAttachmentInfo{};
 		VkRenderingAttachmentInfoKHR depthAttachmentInfo{};
 
-		//Handles manual image transitions for attachments when using dynamic rendering
+		//Handles manual attachments when using dynamic rendering
 		for (const PipelineAttachmentData& attachmentInfo : mAttachments)
 		{
-			transitionImageLayout(commandBuffer, attachmentInfo.image, attachmentInfo.oldLayout,
-				attachmentInfo.newLayout, attachmentInfo.srcAccessMask, attachmentInfo.dstAccessMask, attachmentInfo.srcStageMask, 
-				attachmentInfo.dstStageMask, attachmentInfo.aspectMask, attachmentInfo.mipLevels, nullptr);
-
 			if (attachmentInfo.aspectMask & VK_IMAGE_ASPECT_DEPTH_BIT)
 			{
 				depthAttachmentInfo.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR;

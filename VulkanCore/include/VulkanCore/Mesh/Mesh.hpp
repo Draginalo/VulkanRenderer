@@ -13,11 +13,8 @@ class Mesh : public Drawable {
 public:
 	~Mesh() {}
 
-	bool createVertexBuffer(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, VkCommandPool commandPool, 
-		VkQueue submitQueue, const void* vertexData, VkDeviceSize vertexBufferSize, VertexInputData vertexInputData);
-
-	bool createIndeciesBuffer(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, VkCommandPool commandPool,
-		VkQueue submitQueue, std::vector<uint32_t>& indecies);
+	void assignVertexBuffer(VkBuffer vertexBuff, VkDeviceMemory vertexBuffMem, VertexInputData vertexInputData);
+	void assignIndeciesBuffer(VkBuffer indeciesBuff, VkDeviceMemory indeciesBuffMem, uint32_t numIndecies);
 
 	void cleanupBuffers(VkDevice logicalDevice);
 

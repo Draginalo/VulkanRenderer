@@ -21,7 +21,6 @@
 
 #include "Pipelines/GraphicsPipeline.hpp"
 #include "Pipelines/ComputePipeline.hpp"
-#include "Mesh/Mesh3D.hpp"
 #include "Mesh/BufferDrawer.hpp"
 #include "UniformDescriptorHandlers/UniformDescriptorManager.hpp"
 #include "UniformDescriptorHandlers/UniformDescriptors/UniformBufferDescriptor.hpp"
@@ -144,11 +143,18 @@ private:
 
 	//Command buffers
 	bool createCommandPool();
-	bool createCommandBuffers_FiF();
+	bool createCommandBuffers();
 
 	//Syncronization
 	void handleInjectPipelineMemoryBarriers(VkCommandBuffer commandBuffer, Pipeline* sourcePipeline);
 	bool createSyncObjects();
+
+	//Buffers
+	bool createAndFillBuffer(VkBuffer& dstBuffer, VkDeviceMemory& dstBuffMem, const void* srcData, VkDeviceSize size,
+		VkBufferUsageFlags usage, VkMemoryPropertyFlagBits memProps);
+	bool copyBuffer(VkBuffer srcBuffer, VkBuffer dstBuffer, VkDeviceSize size);
+	bool beginSingleTimeCommandBuffer(VkCommandBuffer& cmdBufferHandle);
+	bool submitSingleTimeCommandBuffer();
 
 	UniformDescriptorManager mUniformDescriptorManager{};
 
@@ -159,6 +165,7 @@ private:
 	GUIHandler mGUIHandler;
 
 	VkCommandPool mCommandPool = VK_NULL_HANDLE;
+	VkCommandBuffer mSingleUseCommandBuffer{};
 
 	VkSurfaceKHR mSurface = VK_NULL_HANDLE;
 	VkSwapchainKHR mSwapChain = VK_NULL_HANDLE;

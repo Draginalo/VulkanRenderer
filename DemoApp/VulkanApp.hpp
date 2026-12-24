@@ -1,7 +1,6 @@
 #pragma once
 
 #include "VulkanCore/VulkanManager.hpp"
-#include <VulkanCore/Mesh/Mesh3D.hpp>
 
 class VulkanApp
 {
@@ -24,7 +23,7 @@ private:
 
 	ModelViewProjectionUniformObject mMVP_UniformObject{};
 
-	Mesh3D mHouseMesh{};
+	Mesh mHouseMesh{};
 
 	VulkanManager mVM;
 
@@ -74,7 +73,7 @@ private:
 	//Extra padding for x64 since x64 does not align to 16 but x86 does
 	#if defined(_WIN64) || defined(__x86_64__)
 		#if (defined(_DEBUG))
-		uint8_t padding[1]{};
+		uint8_t padding[9]{};
 		#else
 			uint8_t padding[6]{}; //Contributed by RenderGraph vector member
 		#endif

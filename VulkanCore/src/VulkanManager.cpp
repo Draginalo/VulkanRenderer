@@ -24,15 +24,13 @@ bool VulkanManager::initVulkan(GLFWwindow* window, uint32_t maxFramesInFlight)
 	createLogicalDevice();
 	createSwapChain(window);
 	createCommandPool();
-	createCommandBuffers_FiF();
+	createCommandBuffers();
 
 	mGUIHandler.init(window, this);
 
 	//Creates synchronization objects and adds extension function pointers
 	createSyncObjects();
 	registerExtensionFunctions(mInstance);
-
-	
 
 	return true;
 }
@@ -731,15 +729,27 @@ bool VulkanManager::loadMeshFromFile(const char* path, Mesh& mesh)
 	if (!loadModel(path, &vertices, &indecies)) { return false; }
 
 	bool res = true;
-	VkDeviceSize size = sizeof(Vertex3D) * vertices.size();
+	VkDeviceSize vertBuffSize = sizeof(Vertex3D) * vertices.size();
+	VkDeviceSize indeciesBuffSize = sizeof(indecies[0]) * static_cast<uint32_t>(indecies.size());
+	
+	VkBuffer vertexBuff;
+	VkDeviceMemory vertexBuffMem;
 
-	res = mesh.createVertexBuffer(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), mCommandPool, mGraphicsQueue, 
-		vertices.data(), size, Vertex3D::getVertexInputData());
+	VkBuffer indeciesBuff;
+	VkDeviceMemory indeciesBuffMem;
+
+	res = createAndFillBuffer(vertexBuff, vertexBuffMem, vertices.data(), vertBuffSize,
+		VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 
 	if (!res) { return false; }
 
-	res = mesh.createIndeciesBuffer(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), mCommandPool, mGraphicsQueue, 
-		indecies);
+	res = createAndFillBuffer(indeciesBuff, indeciesBuffMem, indecies.data(), indeciesBuffSize,
+		VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+
+	if (!res) { return false; }
+
+	mesh.assignVertexBuffer(vertexBuff, vertexBuffMem, Vertex3D::getVertexInputData());
+	mesh.assignIndeciesBuffer(indeciesBuff, indeciesBuffMem, static_cast<uint32_t>(indecies.size()));
 
 	return res;
 }
@@ -802,7 +812,7 @@ bool VulkanManager::createCommandPool()
 	return true;
 }
 
-bool VulkanManager::createCommandBuffers_FiF()
+bool VulkanManager::createCommandBuffers()
 {
 	mCommandBuffers.resize(mMaxFramesInFlight);
 
@@ -813,6 +823,17 @@ bool VulkanManager::createCommandBuffers_FiF()
 	commandBuffAllocateInfo.commandBufferCount = (uint32_t)mMaxFramesInFlight;
 
 	if (vkAllocateCommandBuffers(mLogicalDevice, &commandBuffAllocateInfo, mCommandBuffers.data()) != VK_SUCCESS)
+	{
+		std::cout << "\nFailed to allocate graphics command buffers..." << std::endl;
+		return false;
+	}
+
+	commandBuffAllocateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+	commandBuffAllocateInfo.commandPool = mCommandPool;
+	commandBuffAllocateInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+	commandBuffAllocateInfo.commandBufferCount = 1;
+
+	if (vkAllocateCommandBuffers(mLogicalDevice, &commandBuffAllocateInfo, &mSingleUseCommandBuffer) != VK_SUCCESS)
 	{
 		std::cout << "\nFailed to allocate graphics command buffers..." << std::endl;
 		return false;
@@ -870,6 +891,96 @@ bool VulkanManager::createSyncObjects()
 			return false;
 		}
 	}
+
+	return true;
+}
+
+bool VulkanManager::createAndFillBuffer(VkBuffer& dstBuffer, VkDeviceMemory& dstBuffMem, const void* srcData, VkDeviceSize size, 
+	VkBufferUsageFlags usage, VkMemoryPropertyFlagBits memProps)
+{
+	VkBuffer stagingBuffer;
+	VkDeviceMemory stagingBufferMemory;
+
+	if (!createBuffer(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, stagingBuffer, stagingBufferMemory))
+	{
+		return false;
+	}
+
+	void* data;
+	vkMapMemory(mLogicalDevice, stagingBufferMemory, 0, size, 0, &data);
+	memcpy(data, srcData, (size_t)size);
+	vkUnmapMemory(mLogicalDevice, stagingBufferMemory);
+
+	if (!createBuffer(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), size, usage, memProps, dstBuffer, dstBuffMem))
+	{
+		return false;
+	}
+
+	//Copies vertex data from cpu staging buffer to gpu local memory buffer
+	if (!copyBuffer(stagingBuffer, dstBuffer, size))
+	{
+		return false;
+	}
+
+	vkDestroyBuffer(mLogicalDevice, stagingBuffer, nullptr);
+	vkFreeMemory(mLogicalDevice, stagingBufferMemory, nullptr);
+
+	return true;
+}
+
+bool VulkanManager::copyBuffer(VkBuffer srcBuffer, VkBuffer dstBuffer, VkDeviceSize size)
+{
+	VkCommandBuffer commandBuffer = {};
+	if (!beginSingleTimeCommandBuffer(commandBuffer))
+	{
+		std::cout << "\nFailed to begin command buffer for buffer copy..." << std::endl;
+		return false;
+	}
+
+	VkBufferCopy copyRegion{ 0, 0 };
+	copyRegion.size = size;
+	vkCmdCopyBuffer(commandBuffer, srcBuffer, dstBuffer, 1, &copyRegion);
+
+	if (!submitSingleTimeCommandBuffer())
+	{
+		std::cout << "\nFailed to end command buffer for buffer copy..." << std::endl;
+		return false;
+	}
+
+	return true;
+}
+
+bool VulkanManager::beginSingleTimeCommandBuffer(VkCommandBuffer& cmdBufferHandle)
+{
+	VkCommandBufferBeginInfo cmdBufferBeginInfo{};
+	cmdBufferBeginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+	cmdBufferBeginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+
+	cmdBufferHandle = mSingleUseCommandBuffer;
+	return vkBeginCommandBuffer(mSingleUseCommandBuffer, &cmdBufferBeginInfo) == VK_SUCCESS;
+}
+
+bool VulkanManager::submitSingleTimeCommandBuffer()
+{
+	if (vkEndCommandBuffer(mSingleUseCommandBuffer) != VK_SUCCESS)
+	{
+		std::cout << "\nFailed to end single time command buffer..." << std::endl;
+		return false;
+	}
+
+	VkSubmitInfo submitInfo{};
+	submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+	submitInfo.commandBufferCount = 1;
+	submitInfo.pCommandBuffers = &mSingleUseCommandBuffer;
+
+	if (vkQueueSubmit(mGraphicsQueue, 1, &submitInfo, VK_NULL_HANDLE) != VK_SUCCESS)
+	{
+		std::cout << "\nFailed to submit single time command buffer to queue..." << std::endl;
+		return false;
+	}
+
+	vkQueueWaitIdle(mGraphicsQueue);
 
 	return true;
 }

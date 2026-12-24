@@ -39,29 +39,6 @@ bool createBuffer(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, VkDev
 	return true;
 }
 
-bool copyBuffer(VkDevice logicalDevice, VkBuffer srcBuffer, VkBuffer dstBuffer, VkDeviceSize size,
-	VkCommandPool commandPool, VkQueue submitQueue)
-{
-	VkCommandBuffer commandBuffer;
-	if (!beginSingleTimeCommandBuffer(logicalDevice, &commandBuffer, commandPool))
-	{
-		std::cout << "\nFailed to begin command buffer for buffer copy..." << std::endl;
-		return false;
-	}
-
-	VkBufferCopy copyRegion{0, 0};
-	copyRegion.size = size;
-	vkCmdCopyBuffer(commandBuffer, srcBuffer, dstBuffer, 1, &copyRegion);
-
-	if (!endSingleTimeCommandBuffer(logicalDevice, commandBuffer, commandPool, submitQueue))
-	{
-		std::cout << "\nFailed to end command buffer for buffer copy..." << std::endl;
-		return false;
-	}
-
-	return true;
-}
-
 bool createFramebuffers(VkDevice logicalDevice, const std::vector<VkImageView>& swapChainImageViews,
 	std::vector<VkImageView>& attachments, uint32_t swapChainAttachmentIndex,
 	VkExtent2D extent, std::vector<VkFramebuffer>& framebuffers, VkRenderPass renderPass)
