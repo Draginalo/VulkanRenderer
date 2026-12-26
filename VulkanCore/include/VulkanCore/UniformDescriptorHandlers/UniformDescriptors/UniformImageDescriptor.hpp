@@ -15,7 +15,7 @@ public:
 
 	void setImageInfo(VkDescriptorImageInfo imageInfo);
 
-	VkDescriptorSetLayoutBinding getDescriptorSetLayoutBinding() override {
+	VkDescriptorSetLayoutBinding getDescriptorSetLayoutBinding() const override {
 		VkDescriptorSetLayoutBinding layout{};
 		layout.binding = mDstBinding;
 		layout.descriptorCount = 1;

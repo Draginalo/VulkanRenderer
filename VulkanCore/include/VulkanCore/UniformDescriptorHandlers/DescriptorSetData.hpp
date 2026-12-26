@@ -20,15 +20,16 @@ struct BufferData {
 class DescriptorSetData {
 public:
 	DescriptorSetData() = default;
-	void loadDescriptors(std::vector<UniformBufferDescriptor> uniformBufferDescriptors,
-		std::vector<UniformImageDescriptor> uniformImageDescriptors);
+	uint32_t addDescriptor(UniformBufferDescriptor& descriptor);
+	uint32_t addDescriptor(UniformImageDescriptor& descriptor);
 
 	bool createDescriptorSetLayout(VkDevice logicalDevice);
 	bool allocateDescriptorSetData(VkDevice logicalDevice, VkDescriptorPool descriptorPool, BufferData* destUniformBuffers, 
 		BufferData* destStorageBuffers, uint32_t maxFramesInFlight);
 
 	std::vector<VkDescriptorSetLayoutBinding> getLayoutBindings();
-	void setDescriptorSetBuffers(BufferData* destUniformBuffers, BufferData* destStorageBuffers, uint32_t currFrame);
+	void setDescriptorSetBuffers(BufferData* destUniformBuffers, BufferData* destStorageBuffers, uint32_t currFrame, 
+		uint32_t maxFramesInFlight);
 	const std::vector<UniformBufferDescriptor>& getUniformBufferDescriptors() const;
 	const std::vector<UniformImageDescriptor>& getUniformImageDescriptors() const;
 
@@ -40,9 +41,8 @@ public:
 	const VkDescriptorSet* getDescriptorSet(uint32_t currFrame) const;
 	VkDescriptorSetLayout getDescriptorSetLayout() const;
 
-	uint32_t getTotalDescriptorsForMaterial() const;
-
 	void setUniformBufferInfo(uint32_t bufferIndex, VkDescriptorBufferInfo bufferInfo, uint32_t frame);
+	void setUniformBufferSrcRef(uint32_t bufferIndex, const UniformBufferDescriptor* srcRef);
 
 	void cleanup(VkDevice logicalDevice) const;
 private:
@@ -55,13 +55,11 @@ private:
 	std::vector<UniformImageDescriptor> mUniformImageDescriptors;
 	std::vector<VkDescriptorSet> mDescriptorSets;
 
-	uint32_t mTotalDescriptorsForMaterial = 0;
-
 	//Explicit padding for compiler warning (4 bits of padding EXCEPT for x86 release mode (when size of a vector 
 	// is only devisible by 4 and not divisable by 8))
 	#if ((defined(_M_IX86) || defined(__i386__)) && !defined(_DEBUG))
 		uint8_t padding[8] = {};
 	#else
-		uint8_t padding[4] = {};
+		//uint8_t padding[8] = {};
 	#endif
 };

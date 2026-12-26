@@ -6,20 +6,25 @@
 class UniformBufferDescriptor : public UniformDescriptor {
 public:
 	UniformBufferDescriptor(uint32_t dstBinding = 0, VkShaderStageFlagBits stageFlags = VK_SHADER_STAGE_VERTEX_BIT,
-		VkDescriptorType uniformType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, uint32_t framesInFlight = 0, bool allocateBuffer = true, 
-		uint32_t dataSize = 0, void* dataPointer = nullptr, bool sourceFromPastFrame = false);
+		VkDescriptorType uniformType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, uint32_t dataSize = 0, void* dataPointer = nullptr);
+	UniformBufferDescriptor(uint32_t dstBinding, VkShaderStageFlagBits stageFlags, VkDescriptorType uniformType,
+		uint32_t srcDescriptorSetHandle, uint32_t srcDescriptorHandle, bool srcFromPastFrame);
 
+	void allocateBuffers_FiF(uint32_t maxFramesInFlight);
 	void setBufferInfo(VkDescriptorBufferInfo bufferInfo, uint32_t frame);
+	void setSrcRef(const UniformBufferDescriptor* srcRef);
+	void setDataSize(uint32_t dataSize);
 	const void* getDataPointer() const;
-	void setSourceFromPastFrame(bool sourceFromPastFrame);
 	bool getSourceFromPastFrame() const;
-	bool getAllocateBuffer() const;
-	VkDeviceSize getDataSize() const;
-	VkDeviceSize getBufferOffset(uint32_t frame) const;
+	bool usesOtherBuffer() const;
+	uint32_t getDataSize() const;
 	VkDescriptorBufferInfo getBufferInfo(uint32_t frame) const;
 	const std::vector<VkDescriptorBufferInfo>& getAllBuffersInfos_FiF() const;
 
-	VkDescriptorSetLayoutBinding getDescriptorSetLayoutBinding() override {
+	uint32_t getSrcDescriptorHandle() const;
+	uint32_t getSrcDescriptorSetHandle() const;
+
+	VkDescriptorSetLayoutBinding getDescriptorSetLayoutBinding() const override {
 		VkDescriptorSetLayoutBinding layout{};
 		layout.binding = mDstBinding;
 		layout.descriptorCount = 1;
@@ -43,20 +48,25 @@ public:
 		return descriptorWrite;
 	}
 private:
-	//TODO: Evaluate if a VkDescriptorBufferInfo is needed for each frame in flight (VkWriteDescriptorSet needs a ptr 
-	// and if each frame has differe
+	//TODO: If each buffer for each frame in flight is allocated the same way, there is no need for a vector here
 	std::vector<VkDescriptorBufferInfo> mBufferInfos_FiF;
 	void* mDataPointer = nullptr;
 
-	//For buffer descriptos that reuse existing buffers (compute writes and graphics reads same buffer)
-	bool mAllocateBuffer = true;
+	//For buffer descriptors that reuse existing buffers (compute writes and graphics reads same buffer)
+	const UniformBufferDescriptor* mpSrcRef;
+	uint32_t mSrcDescriptorHandle;
+	uint32_t mSrcDescriptorSetHandle;
+
+	uint32_t mBufferSize;
+
 	bool mSourceFromPastFrame = false;
+	bool mUsesSrcRef = false;
 
 	//Explicit padding for compiler warning, since there is 3 bytes of padding EXCEPT when this class' size is not 
 	// divisable by 8 in x86
 	#if (defined(_M_IX86) || defined(__i386__))
-		uint8_t padding[2] = {};
+		uint8_t padding[7] = {};
 	#else
-		uint8_t padding[6] = {};
+		uint8_t padding[2] = {};
 	#endif
 };

@@ -1,31 +1,28 @@
 #include "VulkanCore/UniformDescriptorHandlers/DescriptorSetData.hpp"
 
-void DescriptorSetData::loadDescriptors(std::vector<UniformBufferDescriptor> uniformBufferDescriptors, 
-	std::vector<UniformImageDescriptor> uniformImageDescriptors)
+uint32_t DescriptorSetData::addDescriptor(UniformBufferDescriptor& descriptor)
 {
-	size_t numUniformBufferDescriptors = uniformBufferDescriptors.size();
-	mTotalUniformBufferSize = 0;
-
-	for (size_t i = 0;  (i < numUniformBufferDescriptors) == true; i++)
+	//Ignores allocating memory for buffer taking data from previous frames (because that data will already be allocated)
+	if (!descriptor.getSourceFromPastFrame())
 	{
-		//Ignores allocating memory for buffer taking data from previous frames (because that data will already be allocated)
-		if (uniformBufferDescriptors[i].getSourceFromPastFrame()) { continue; }
-		//if (!uniformBufferDescriptors[i].getAllocateBuffer()) { continue; }
-
-		if (uniformBufferDescriptors[i].getDescriptorSetLayoutBinding().descriptorType != VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)
+		if (descriptor.getDescriptorSetLayoutBinding().descriptorType != VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)
 		{
-			mTotalUniformBufferSize += uniformBufferDescriptors[i].getDataSize();
+			mTotalUniformBufferSize += descriptor.getDataSize();
 		}
 		else
 		{
-			mTotalStorageBufferSize += uniformBufferDescriptors[i].getDataSize();
+			mTotalStorageBufferSize += descriptor.getDataSize();
 		}
 	}
 
-	mTotalDescriptorsForMaterial += static_cast<uint32_t>(numUniformBufferDescriptors + uniformImageDescriptors.size());
+	mUniformBufferDescriptors.push_back(std::move(descriptor));
+	return (uint32_t)mUniformBufferDescriptors.size() - 1;
+}
 
-	mUniformBufferDescriptors = uniformBufferDescriptors;
-	mUniformImageDescriptors = uniformImageDescriptors;
+uint32_t DescriptorSetData::addDescriptor(UniformImageDescriptor& descriptor)
+{
+	mUniformImageDescriptors.push_back(std::move(descriptor));
+	return (uint32_t)mUniformImageDescriptors.size() - 1;
 }
 
 bool DescriptorSetData::createDescriptorSetLayout(VkDevice logicalDevice)
@@ -73,8 +70,9 @@ bool DescriptorSetData::allocateDescriptorSetData(VkDevice logicalDevice, VkDesc
 		destUniformBuffers->currentlyAllocatedSize = destUniformAllocSize;
 		destStorageBuffers->currentlyAllocatedSize = destStorageAllocSize;
 
-		setDescriptorSetBuffers(destUniformBuffers, destStorageBuffers, i);
+		setDescriptorSetBuffers(destUniformBuffers, destStorageBuffers, i, maxFramesInFlight);
 	}
+
 
 	for (uint32_t i = 0; (i < maxFramesInFlight) == true; i++)
 	{
@@ -124,11 +122,14 @@ std::vector<VkDescriptorSetLayoutBinding> DescriptorSetData::getLayoutBindings()
 	return layoutBindings;
 }
 
-void DescriptorSetData::setDescriptorSetBuffers(BufferData* destUniformBuffers, BufferData* destStorageBuffers, uint32_t currFrame)
+void DescriptorSetData::setDescriptorSetBuffers(BufferData* destUniformBuffers, BufferData* destStorageBuffers, uint32_t currFrame, 
+uint32_t maxFramesInFlight)
 {
 	size_t numPipelineUniformBuffers = mUniformBufferDescriptors.size();
 	for (size_t i = 0;  (i < numPipelineUniformBuffers) == true; i++)
 	{
+		mUniformBufferDescriptors[i].allocateBuffers_FiF(maxFramesInFlight);
+
 		if (destUniformBuffers != nullptr && destStorageBuffers != nullptr)
 		{
 			VkDescriptorBufferInfo bufferInfo{};
@@ -137,29 +138,30 @@ void DescriptorSetData::setDescriptorSetBuffers(BufferData* destUniformBuffers, 
 			BufferData* bufferData = mUniformBufferDescriptors[i].getDescriptorSetLayoutBinding().descriptorType ==
 				VK_DESCRIPTOR_TYPE_STORAGE_BUFFER ? destStorageBuffers : destUniformBuffers;
 
-			size_t framesInFlight = destStorageBuffers->buffers.size();
-			size_t sourceFrame = (framesInFlight + currFrame - 1) % framesInFlight;
+			uint32_t framesInFlight = (uint32_t)destStorageBuffers->buffers.size();
+			uint32_t sourceFrame = (framesInFlight + currFrame - 1) % framesInFlight;
 
 			//TODO: Add a better way to have a specific offset set for non allocated buffers
 			// Avoids setting an offet since non allocated buffers should have their own buffer data defined
 			// for the existing buffer it points to (the issue is that the UniformDescriptorManager handles allocating
 			// buffers. potential fix is pointing to a UniformBufferDescriptor instance or ID)
-			if (mUniformBufferDescriptors[i].getAllocateBuffer())
+			if (mUniformBufferDescriptors[i].usesOtherBuffer())
 			{
-				bufferInfo.offset = bufferData->currentlyAllocatedSize;
-			}
+				if (!mUniformBufferDescriptors[i].getSourceFromPastFrame())
+				{
+					sourceFrame = currFrame;
+				}
 
-			if (!mUniformBufferDescriptors[i].getSourceFromPastFrame())
+				bufferInfo.offset = mUniformBufferDescriptors[i].getBufferInfo(sourceFrame).offset;
+				bufferInfo.buffer = bufferData->buffers[sourceFrame];
+			}
+			else 
 			{
 				sourceFrame = currFrame;
-
-				if (mUniformBufferDescriptors[i].getAllocateBuffer())
-				{
-					bufferData->currentlyAllocatedSize += static_cast<uint32_t>(bufferInfo.range);
-				}
+				bufferInfo.offset = bufferData->currentlyAllocatedSize;
+				bufferData->currentlyAllocatedSize += static_cast<uint32_t>(bufferInfo.range);
+				bufferInfo.buffer = bufferData->buffers[sourceFrame];
 			}
-
-			bufferInfo.buffer = bufferData->buffers[sourceFrame];
 
 			mUniformBufferDescriptors[i].setBufferInfo(bufferInfo, currFrame);
 		}
@@ -176,7 +178,7 @@ void DescriptorSetData::updateBufferUniforms(void* destBuffer, uint32_t frame) c
 		{
 			//Converts pointer to start of destbuffer to a byte array and then offsets it to the proper data segment in the buffer
 			uint8_t* bufferDataPointerOffset = static_cast<uint8_t*>(destBuffer) +
-				static_cast<size_t>(mUniformBufferDescriptors[i].getBufferOffset(frame));
+				static_cast<size_t>(mUniformBufferDescriptors[i].getBufferInfo(frame).offset);
 
 			memcpy(bufferDataPointerOffset, mUniformBufferDescriptors[i].getDataPointer(), 
 				static_cast<size_t>(mUniformBufferDescriptors[i].getDataSize()));
@@ -193,11 +195,15 @@ VkDeviceSize DescriptorSetData::getTotalUniformBufferSize() const { return mTota
 VkDeviceSize DescriptorSetData::getTotalStorageBufferSize() const { return mTotalStorageBufferSize; }
 const VkDescriptorSet* DescriptorSetData::getDescriptorSet(uint32_t currFrame) const { return &mDescriptorSets[currFrame]; }
 VkDescriptorSetLayout DescriptorSetData::getDescriptorSetLayout() const { return mDescriptorSetLayout; }
-uint32_t DescriptorSetData::getTotalDescriptorsForMaterial() const { return mTotalDescriptorsForMaterial; }
 
 void DescriptorSetData::setUniformBufferInfo(uint32_t bufferIndex, VkDescriptorBufferInfo bufferInfo, uint32_t frame)
 {
 	mUniformBufferDescriptors[bufferIndex].setBufferInfo(bufferInfo, frame);
+}
+
+void DescriptorSetData::setUniformBufferSrcRef(uint32_t bufferIndex, const UniformBufferDescriptor* srcRef)
+{
+	mUniformBufferDescriptors[bufferIndex].setSrcRef(srcRef);
 }
 
 void DescriptorSetData::cleanup(VkDevice logicalDevice) const { vkDestroyDescriptorSetLayout(logicalDevice, mDescriptorSetLayout, nullptr); }

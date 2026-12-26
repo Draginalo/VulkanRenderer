@@ -78,10 +78,18 @@ public:
 		VkImageView& imageView, VkDeviceMemory& imageMemory);
 	bool createTextureResources(const char* path, VkImage& textureImage, VkImageView& textureImageView, VkSampler& textureSampler,
 		VkDeviceMemory& textureImageMemory);
+
+	//Returns handle to created descriptor set
+	uint32_t createDescriptorSet();
+
+	//Returns handle to created descriptor
+	uint32_t addDescriptor(uint32_t descriptorSetHandle, UniformBufferDescriptor& descriptor);
+	uint32_t addDescriptor(uint32_t descriptorSetHandle, UniformImageDescriptor& descriptor);
+
 	VkFormat findDepthFormat();
 	bool loadMeshFromFile(const char* path, Mesh& mesh);
 	bool loadShaderModule(const char* path, VkShaderModule& module);
-	bool loadDescriptorSets(const std::vector<AddDescriptorSetData>& descriptorSetsData, uint32_t framesInFlight);
+	bool loadDescriptorSets(uint32_t framesInFlight);
 	void setUpdateGUICallback(UpdateGUICallback callback);
 
 	//Getters

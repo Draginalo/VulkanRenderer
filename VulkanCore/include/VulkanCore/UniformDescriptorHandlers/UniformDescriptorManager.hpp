@@ -28,18 +28,14 @@ struct DeltaTimeUniformObject {
 	float dt;
 };
 
-struct AddDescriptorSetData
-{
-	std::vector<UniformBufferDescriptor> uniformBufferDescriptors;
-	std::vector<UniformImageDescriptor> uniformImageDescriptors;
-};
-
 class UniformDescriptorManager {
 public:
 	bool createDescriptorPool(VkDevice logicalDevice, uint32_t maxFramesInFlight);
+	uint32_t createDescriptorSet();
+	uint32_t addDescriptor(uint32_t descriptorSetHandle, UniformBufferDescriptor& descriptor);
+	uint32_t addDescriptor(uint32_t descriptorSetHandle, UniformImageDescriptor& descriptor);
 
-	void addDescriptorSet(AddDescriptorSetData descriptorData);
-	void createDescriptorSets(VkDevice logicalDevice,
+	void initDescriptorSets(VkDevice logicalDevice,
 		VkPhysicalDevice physicalDevice, uint32_t maxFramesInFlight);
 
 	void updatePipelineSpecificUniformBuffer(Pipeline* pipeline, uint32_t currFrame);
@@ -70,14 +66,6 @@ private:
 
 	std::vector<VkBuffer> mPipelineDescriptorSSBOs;
 	std::vector<VkDeviceMemory> mPipelineDescriptorSSBOsMemory;
-
-	//Material Descriptor Set Buffers
-	std::vector<VkBuffer> mMaterialUniformBuffers;
-	std::vector<VkDeviceMemory> mMaterialUniformBuffersMemory;
-	std::vector<void*> mMaterialUniformBuffersMapped;
-
-	std::vector<VkBuffer> mMaterialDescriptorSSBOs;
-	std::vector<VkDeviceMemory> mMaterialDescriptorSSBOsMemory;
 
 	//Explicit padding for compiler warning (0 bits of padding EXCEPT for x86 release mode (when size of a vector 
 	// is only devisible by 4 and not divisable by 8))

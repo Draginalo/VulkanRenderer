@@ -22,7 +22,7 @@ public:
 
 	virtual ~UniformDescriptor() = default;
 
-	virtual inline VkDescriptorSetLayoutBinding getDescriptorSetLayoutBinding() = 0;
+	virtual inline VkDescriptorSetLayoutBinding getDescriptorSetLayoutBinding() const = 0;
 
 	virtual inline VkWriteDescriptorSet getWriteDescriptorSet(VkDescriptorSet destSet, uint32_t frame) const = 0;
 

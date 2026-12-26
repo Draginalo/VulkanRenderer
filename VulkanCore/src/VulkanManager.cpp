@@ -735,6 +735,21 @@ bool VulkanManager::createTextureResources(const char* path, VkImage& textureIma
 	return true;
 }
 
+uint32_t VulkanManager::createDescriptorSet()
+{
+	return mUniformDescriptorManager.createDescriptorSet();
+}
+
+uint32_t VulkanManager::addDescriptor(uint32_t descriptorSetHandle, UniformBufferDescriptor& descriptor)
+{
+	return mUniformDescriptorManager.addDescriptor(descriptorSetHandle, descriptor);
+}
+
+uint32_t VulkanManager::addDescriptor(uint32_t descriptorSetHandle, UniformImageDescriptor& descriptor)
+{
+	return mUniformDescriptorManager.addDescriptor(descriptorSetHandle, descriptor);
+}
+
 bool VulkanManager::loadMeshFromFile(const char* path, Mesh& mesh)
 {
 	std::vector<Vertex3D> vertices;
@@ -787,13 +802,8 @@ bool VulkanManager::loadShaderModule(const char* path, VkShaderModule& module)
 	return true;
 }
 
-bool VulkanManager::loadDescriptorSets(const std::vector<AddDescriptorSetData>& descriptorSetsData, uint32_t framesInFlight)
+bool VulkanManager::loadDescriptorSets(uint32_t framesInFlight)
 {
-	for (const AddDescriptorSetData& setData : descriptorSetsData)
-	{
-		mUniformDescriptorManager.addDescriptorSet(setData);
-	}
-
 	bool res = true;
 
 	//Creates the descriptor pool and descriptor sets for all the pipelines to be created
@@ -801,7 +811,7 @@ bool VulkanManager::loadDescriptorSets(const std::vector<AddDescriptorSetData>& 
 
 	if (!res) { return false; }
 
-	mUniformDescriptorManager.createDescriptorSets(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), framesInFlight);
+	mUniformDescriptorManager.initDescriptorSets(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), framesInFlight);
 
 	return res;
 }

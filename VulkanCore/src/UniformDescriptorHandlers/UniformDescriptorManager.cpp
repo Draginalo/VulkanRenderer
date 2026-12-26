@@ -1,15 +1,32 @@
 #include "VulkanCore/UniformDescriptorHandlers/UniformDescriptorManager.hpp"
 #include "VulkanCore/Helpers/BufferHelpers.hpp"
 
-void UniformDescriptorManager::addDescriptorSet(AddDescriptorSetData descriptorData)
+uint32_t UniformDescriptorManager::createDescriptorSet()
 {	
 	mGlobalDescriptorSets.push_back({});
-
-	DescriptorSetData& newSet = mGlobalDescriptorSets.back();
-	newSet.loadDescriptors(descriptorData.uniformBufferDescriptors, descriptorData.uniformImageDescriptors);
+	return (uint32_t)mGlobalDescriptorSets.size() - 1;
 }
 
-void UniformDescriptorManager::createDescriptorSets(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, 
+uint32_t UniformDescriptorManager::addDescriptor(uint32_t descriptorSetHandle, UniformBufferDescriptor& descriptor)
+{
+	//Copies necessary data from source descriptor if uses source descriptor (only really needs data size)
+	if (descriptor.usesOtherBuffer())
+	{
+		uint32_t srcDesHandle = descriptor.getSrcDescriptorHandle();
+		uint32_t srcDesSetHandle = descriptor.getSrcDescriptorSetHandle();
+
+		descriptor.setDataSize(mGlobalDescriptorSets[srcDesSetHandle].getUniformBufferDescriptors()[srcDesHandle].getDataSize());
+	}
+
+	return mGlobalDescriptorSets[descriptorSetHandle].addDescriptor(descriptor);
+}
+
+uint32_t UniformDescriptorManager::addDescriptor(uint32_t descriptorSetHandle, UniformImageDescriptor& descriptor)
+{
+	return mGlobalDescriptorSets[descriptorSetHandle].addDescriptor(descriptor);
+}
+
+void UniformDescriptorManager::initDescriptorSets(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, 
 	uint32_t maxFramesInFlight)
 {
 	size_t numSets = mGlobalDescriptorSets.size();
@@ -35,6 +52,20 @@ void UniformDescriptorManager::createDescriptorSets(VkDevice logicalDevice, VkPh
 
 	for (size_t i = 0; i < numSets; i++)
 	{
+		const std::vector<UniformBufferDescriptor>& buffDescriptors = mGlobalDescriptorSets[i].getUniformBufferDescriptors();
+		for (uint32_t j = 0; j < (uint32_t)buffDescriptors.size(); j++)
+		{
+			//Copies necessary data from source descriptor if uses source descriptor (only really needs data size)
+			if (buffDescriptors[j].usesOtherBuffer())
+			{
+				uint32_t srcDesHandle = buffDescriptors[j].getSrcDescriptorHandle();
+				uint32_t srcDesSetHandle = buffDescriptors[j].getSrcDescriptorSetHandle();
+
+				mGlobalDescriptorSets[i].setUniformBufferSrcRef(j, 
+					&mGlobalDescriptorSets[srcDesSetHandle].getUniformBufferDescriptors()[srcDesHandle]);
+			}
+		}
+
 		mGlobalDescriptorSets[i].allocateDescriptorSetData(logicalDevice, mDescriptorPool, &uniformBufferData, &storageBufferData, 
 			maxFramesInFlight);
 	}
@@ -180,7 +211,8 @@ bool UniformDescriptorManager::addDataToSSBOs(VkDevice logicalDevice, void* pDat
 	for (size_t i = 0; i < numBuffers; i++)
 	{
 		void* bufferDataPointer;
-		vkMapMemory(logicalDevice, mPipelineDescriptorSSBOsMemory[i], pDescriptorData->getBufferOffset(frame), pDescriptorData->getDataSize(), 0, &bufferDataPointer);
+		vkMapMemory(logicalDevice, mPipelineDescriptorSSBOsMemory[i], pDescriptorData->getBufferInfo(frame).offset, 
+			pDescriptorData->getDataSize(), 0, &bufferDataPointer);
 		memcpy(bufferDataPointer, pData, (size_t)pDescriptorData->getDataSize());
 		vkUnmapMemory(logicalDevice, mPipelineDescriptorSSBOsMemory[i]);
 	}
