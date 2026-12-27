@@ -26,6 +26,7 @@ public:
 	bool createDescriptorSetLayout(VkDevice logicalDevice);
 	bool allocateDescriptorSetData(VkDevice logicalDevice, VkDescriptorPool descriptorPool, BufferData* destUniformBuffers, 
 		BufferData* destStorageBuffers, uint32_t maxFramesInFlight);
+	void updateDescriptorSet(VkDevice logicalDevice, uint32_t maxFramesInFlight);
 
 	std::vector<VkDescriptorSetLayoutBinding> getLayoutBindings();
 	void setDescriptorSetBuffers(BufferData* destUniformBuffers, BufferData* destStorageBuffers, uint32_t currFrame, 
@@ -42,6 +43,7 @@ public:
 	VkDescriptorSetLayout getDescriptorSetLayout() const;
 
 	void setUniformBufferInfo(uint32_t bufferIndex, VkDescriptorBufferInfo bufferInfo, uint32_t frame);
+	void setUniformBufferBinding(uint32_t bufferIndex, uint32_t newBinding);
 	void setUniformBufferSrcRef(uint32_t bufferIndex, const UniformBufferDescriptor* srcRef);
 
 	void cleanup(VkDevice logicalDevice) const;

@@ -73,7 +73,11 @@ bool DescriptorSetData::allocateDescriptorSetData(VkDevice logicalDevice, VkDesc
 		setDescriptorSetBuffers(destUniformBuffers, destStorageBuffers, i, maxFramesInFlight);
 	}
 
+	return true;
+}
 
+void DescriptorSetData::updateDescriptorSet(VkDevice logicalDevice, uint32_t maxFramesInFlight)
+{
 	for (uint32_t i = 0; (i < maxFramesInFlight) == true; i++)
 	{
 		size_t numPipelineUniformBuffers = mUniformBufferDescriptors.size();
@@ -95,8 +99,6 @@ bool DescriptorSetData::allocateDescriptorSetData(VkDevice logicalDevice, VkDesc
 
 		vkUpdateDescriptorSets(logicalDevice, static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
 	}
-
-	return true;
 }
 
 std::vector<VkDescriptorSetLayoutBinding> DescriptorSetData::getLayoutBindings()
@@ -199,6 +201,11 @@ VkDescriptorSetLayout DescriptorSetData::getDescriptorSetLayout() const { return
 void DescriptorSetData::setUniformBufferInfo(uint32_t bufferIndex, VkDescriptorBufferInfo bufferInfo, uint32_t frame)
 {
 	mUniformBufferDescriptors[bufferIndex].setBufferInfo(bufferInfo, frame);
+}
+
+void DescriptorSetData::setUniformBufferBinding(uint32_t bufferIndex, uint32_t newBinding)
+{
+	mUniformBufferDescriptors[bufferIndex].setDstBinding(newBinding);
 }
 
 void DescriptorSetData::setUniformBufferSrcRef(uint32_t bufferIndex, const UniformBufferDescriptor* srcRef)

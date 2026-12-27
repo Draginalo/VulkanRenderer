@@ -70,33 +70,37 @@ public:
 
 	using UpdateGUICallback = std::function<void()>;
 
+	VulkanManager() = default;
+	~VulkanManager();
+
 	bool initVulkan(GLFWwindow* window, uint32_t maxFramesInFlight);
 	bool recordCommandBuffers(uint32_t currFrame, uint32_t imageIndex);
 	DrawResult drawFrame();
-	void markFramebuffersResized();
+
+
+	////RESOURCE CREATORS////
+
 	bool createImageResources(const VkImageCreateInfo& imageCreateInfo, VkImageAspectFlags aspectFlags, VkImage& image, 
 		VkImageView& imageView, VkDeviceMemory& imageMemory);
 	bool createTextureResources(const char* path, VkImage& textureImage, VkImageView& textureImageView, VkSampler& textureSampler,
 		VkDeviceMemory& textureImageMemory);
-
-	//Returns handle to created descriptor set
-	uint32_t createDescriptorSet();
-
-	//Returns handle to created descriptor
-	uint32_t addDescriptor(uint32_t descriptorSetHandle, UniformBufferDescriptor& descriptor);
-	uint32_t addDescriptor(uint32_t descriptorSetHandle, UniformImageDescriptor& descriptor);
-
-	VkFormat findDepthFormat();
 	bool loadMeshFromFile(const char* path, Mesh& mesh);
 	bool loadShaderModule(const char* path, VkShaderModule& module);
-	bool loadDescriptorSets(uint32_t framesInFlight);
-	void setUpdateGUICallback(UpdateGUICallback callback);
 
-	//Getters
+
+	////MISC////
+
+	VkFormat findDepthFormat();
+	void setUpdateGUICallback(UpdateGUICallback callback);
+	void setUsingDynamicRendering(bool usingDynamicRendering);
+	void markFramebuffersResized();
+
+
+	////GETTERS////
+
 	VkInstance getInstance() const;
 	VkDevice getLogicalDevice() const;
 	VkSurfaceKHR getSurface() const;
-	UniformDescriptorManager& getUniformDescriptorManager(); //DEV GET RID OF THIS LATER
 	RenderGraph& getRenderGraph(); //TODO: Look into adding a better way to avoid this non const return
 	const PhysicalDeviceManager& getPhysicalDeviceManager() const;
 	VkPhysicalDevice getPhysicalDevice() const;
@@ -105,25 +109,42 @@ public:
 	const std::vector<VkImageView>& VulkanManager::getSwapChainImageViews() const;
 	VkQueue getGraphicsQueue() const;
 	bool getUsingDynamicRendering() const;
-	void setUsingDynamicRendering(bool usingDynamicRendering);
 
-	//DEV GET RID OF THIS LATER
 
-	VulkanManager() = default;
-	VulkanManager(const VulkanManager&) = default;
-	~VulkanManager();
-	VulkanManager& operator=(VulkanManager&& other) = delete;
-	VulkanManager& operator=(const VulkanManager& other) = delete;
+	////DESCRIPTOR SET HANDLING////
+
+	const UniformDescriptorManager& getUniformDescriptorManager(); //TODO: Perhaps add more proxy functions to not need this a lot
+
+	//Returns handle to created descriptor set
+	uint32_t createDescriptorSet();
+
+	//Returns handle to created descriptor
+	uint32_t addDescriptor(uint32_t descriptorSetHandle, UniformBufferDescriptor& descriptor);
+	uint32_t addDescriptor(uint32_t descriptorSetHandle, UniformImageDescriptor& descriptor);
+
+	bool loadDescriptorSets(uint32_t framesInFlight);
+	void updateDescriptorSets(uint32_t* setsToUpdate, uint32_t numSets);
+
+	//For the purposes of changing what buffer data is used at runtime (for cases such as swapping buffers)
+	// Don't forget to call updateDescriptorSets after all changes to descriptor sets have been made
+	void setUniformBufferDescriptorInfo(uint32_t setHandle, uint32_t descriptorHandle, VkDescriptorBufferInfo bufferInfo,
+		uint32_t frame);
+
+	//For the purposes of changing descriptor bindings at runtime (eg. for swapping buffers without needing to change buffer info)
+	// Don't forget to call updateDescriptorSets after all changes to descriptor sets have been made
+	void setUniformBufferDescriptorBinding(uint32_t setHandle, uint32_t descriptorHandle, uint32_t newBinding);
+
 private:
 	bool createInstance();
 	bool cleanupVulkan();
 	bool createSurface(GLFWwindow* window);
+	bool createLogicalDevice();
 
-	//Extensions
+	////EXTENDION HELPERS////
 	std::vector<const char*> getRequiredExtensions();
 	void registerExtensionFunctions(VkInstance instance);
 
-	//Debuging
+	////DEBUGGING////
 	bool hasValidationLayerSupport();
 	bool setUpDebugMessenger();
 	void populateDebugMessangerInfo(VkDebugUtilsMessengerCreateInfoEXT& debugMessengerInfo);
@@ -132,15 +153,12 @@ private:
 	void DestroyDebugUtilsMessengerEXT(VkInstance instance, VkDebugUtilsMessengerEXT debugMessenger,
 		const VkAllocationCallbacks* pAllocator);
 
-	//Physical device querying
+	////FORMATING HELPERS////
 	VkFormat findSupportedFormat(const std::vector<VkFormat>& candidates, VkImageTiling tiling, 
 		VkFormatFeatureFlags features) const;
 	bool hasStencilComponent(VkFormat format);
 
-	//Logical device
-	bool createLogicalDevice();
-
-	//Swapchain
+	////SWAPCHAIN////
 	VkSurfaceFormatKHR chooseSwapSurfaceFormat(const std::vector<VkSurfaceFormatKHR> availableFormats);
 	VkPresentModeKHR chooseSwapPresentMode(const std::vector<VkPresentModeKHR> availablePresentModes);
 	VkExtent2D chooseSwapExtent(const VkSurfaceCapabilitiesKHR& capabilities, GLFWwindow* window);
@@ -150,38 +168,35 @@ private:
 	void cleanupSwapChain();
 	
 
-	//Command buffers
+	////COMMAND BUFFERS////
 	bool createCommandPool();
 	bool createCommandBuffers();
+	bool beginSingleTimeCommandBuffer(VkCommandBuffer& cmdBufferHandle);
+	bool submitSingleTimeCommandBuffer();
 
-	//Syncronization
+	////SYNCHRONIZATION////
 	void handleInjectPipelineMemoryBarriers(VkCommandBuffer commandBuffer, Pipeline* sourcePipeline);
 	bool createSyncObjects();
 
-	//Buffers
+	////DATA BUFFERS////
 	bool createAndFillBuffer(VkBuffer& dstBuffer, VkDeviceMemory& dstBuffMem, const void* srcData, VkDeviceSize size,
 		VkBufferUsageFlags usage, VkMemoryPropertyFlagBits memProps);
 	bool copyBuffer(VkBuffer srcBuffer, VkBuffer dstBuffer, VkDeviceSize size);
-	bool beginSingleTimeCommandBuffer(VkCommandBuffer& cmdBufferHandle);
-	bool submitSingleTimeCommandBuffer();
 	bool createTextureImage(VkImage& textureImage, VkDeviceMemory& textureImageMemory, const char* imageFilename, 
 		uint32_t& mipLevels);
 
 	UniformDescriptorManager mUniformDescriptorManager{};
-
 	PhysicalDeviceManager mPhysicalDeviceManager;
+	GUIHandler mGUIHandler;
+	RenderGraph mActiveRenderGraph{};
 
 	VkDebugUtilsMessengerEXT mDebugMessanger{};
-
-	GUIHandler mGUIHandler;
 
 	VkCommandPool mCommandPool = VK_NULL_HANDLE;
 	VkCommandBuffer mSingleUseCommandBuffer{};
 
 	VkSurfaceKHR mSurface = VK_NULL_HANDLE;
 	VkSwapchainKHR mSwapChain = VK_NULL_HANDLE;
-
-	RenderGraph mActiveRenderGraph{};
 
 	//Rendering semaphores and fences
 	std::vector<VkSemaphore> mImageAvailableSemaphores{};

@@ -68,6 +68,8 @@ void UniformDescriptorManager::initDescriptorSets(VkDevice logicalDevice, VkPhys
 
 		mGlobalDescriptorSets[i].allocateDescriptorSetData(logicalDevice, mDescriptorPool, &uniformBufferData, &storageBufferData, 
 			maxFramesInFlight);
+
+		mGlobalDescriptorSets[i].updateDescriptorSet(logicalDevice, maxFramesInFlight);
 	}
 }
 
@@ -198,10 +200,11 @@ void UniformDescriptorManager::bindSSBOs(VkCommandBuffer commandBuffer, uint32_t
 	vkCmdDraw(commandBuffer, numParticles, 1, 0, 0);
 }
 
-bool UniformDescriptorManager::addDataToSSBOs(VkDevice logicalDevice, void* pData, const UniformBufferDescriptor* pDescriptorData,
+bool UniformDescriptorManager::addDataToSSBOs(VkDevice logicalDevice, void* pData, uint32_t setHandle, uint32_t descriptorHandle,
 	uint32_t frame) const
 {
-	if (pDescriptorData->getSourceFromPastFrame()) { 
+	const UniformBufferDescriptor& pDescriptorData = mGlobalDescriptorSets[setHandle].getUniformBufferDescriptors()[descriptorHandle];
+	if (pDescriptorData.getSourceFromPastFrame()) { 
 		std::cout << "\nCan't add data to previous frame data" << std::endl;
 		return false; 
 	}
@@ -211,9 +214,9 @@ bool UniformDescriptorManager::addDataToSSBOs(VkDevice logicalDevice, void* pDat
 	for (size_t i = 0; i < numBuffers; i++)
 	{
 		void* bufferDataPointer;
-		vkMapMemory(logicalDevice, mPipelineDescriptorSSBOsMemory[i], pDescriptorData->getBufferInfo(frame).offset, 
-			pDescriptorData->getDataSize(), 0, &bufferDataPointer);
-		memcpy(bufferDataPointer, pData, (size_t)pDescriptorData->getDataSize());
+		vkMapMemory(logicalDevice, mPipelineDescriptorSSBOsMemory[i], pDescriptorData.getBufferInfo(frame).offset, 
+			pDescriptorData.getDataSize(), 0, &bufferDataPointer);
+		memcpy(bufferDataPointer, pData, (size_t)pDescriptorData.getDataSize());
 		vkUnmapMemory(logicalDevice, mPipelineDescriptorSSBOsMemory[i]);
 	}
 
@@ -247,10 +250,24 @@ void UniformDescriptorManager::cleanup(VkDevice logicalDevice)
 }
 
 const std::vector<VkBuffer>& UniformDescriptorManager::getPipelineDescriptorSSBO() const { return mPipelineDescriptorSSBOs; }
-const DescriptorSetData* UniformDescriptorManager::getDescriptorSetByIndex(uint32_t index) const { return &mGlobalDescriptorSets[index]; }
+const DescriptorSetData* UniformDescriptorManager::getDescriptorSet(uint32_t setHandle) const { return &mGlobalDescriptorSets[setHandle]; }
 
-void UniformDescriptorManager::setDescriptorSetBufferInfo(uint32_t setIndex, uint32_t bufferIndex, VkDescriptorBufferInfo bufferInfo,
+void UniformDescriptorManager::setDescriptorSetBufferInfo(uint32_t setHandle, uint32_t descriptorHandle, VkDescriptorBufferInfo bufferInfo, 
 	uint32_t frame)
 {
-	mGlobalDescriptorSets[setIndex].setUniformBufferInfo(bufferIndex, bufferInfo, frame);
+	mGlobalDescriptorSets[setHandle].setUniformBufferInfo(descriptorHandle, bufferInfo, frame);
+}
+
+void UniformDescriptorManager::updateBufferDescriptorBinding(uint32_t setHandle, uint32_t descriptorHandle, uint32_t newBinding)
+{
+	mGlobalDescriptorSets[setHandle].setUniformBufferBinding(descriptorHandle, newBinding);
+}
+
+void UniformDescriptorManager::updateDescriptorSets(VkDevice logicalDevice, uint32_t maxFramesInFlight, 
+	uint32_t* setsToUpdate, uint32_t numSets)
+{
+	for (uint32_t i = 0; i < numSets; i++)
+	{
+		mGlobalDescriptorSets[setsToUpdate[i]].updateDescriptorSet(logicalDevice, maxFramesInFlight);
+	}
 }

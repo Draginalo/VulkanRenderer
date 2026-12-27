@@ -515,7 +515,7 @@ bool VulkanManager::createSurface(GLFWwindow* window)
 VkInstance VulkanManager::getInstance() const { return mInstance; }
 VkDevice VulkanManager::getLogicalDevice() const { return mLogicalDevice; }
 VkSurfaceKHR VulkanManager::getSurface() const { return mSurface; }
-UniformDescriptorManager& VulkanManager::getUniformDescriptorManager() { return mUniformDescriptorManager; }
+const UniformDescriptorManager& VulkanManager::getUniformDescriptorManager() { return mUniformDescriptorManager; }
 RenderGraph& VulkanManager::getRenderGraph() { return mActiveRenderGraph; }
 const PhysicalDeviceManager& VulkanManager::getPhysicalDeviceManager() const { return mPhysicalDeviceManager; }
 VkPhysicalDevice VulkanManager::getPhysicalDevice() const { return mPhysicalDeviceManager.getPhysicalDevice(); }
@@ -532,6 +532,17 @@ void VulkanManager::setUsingDynamicRendering(bool usingDynamicRendering)
 	mUsingDynamicRendering = usingDynamicRendering;
 
 	mGUIHandler.reloadGUI(mpWindow, this);
+}
+
+void VulkanManager::setUniformBufferDescriptorInfo(uint32_t setHandle, uint32_t descriptorHandle, VkDescriptorBufferInfo bufferInfo,
+	uint32_t frame)
+{
+	mUniformDescriptorManager.setDescriptorSetBufferInfo(setHandle, descriptorHandle, bufferInfo, frame);
+}
+
+void VulkanManager::setUniformBufferDescriptorBinding(uint32_t setHandle, uint32_t descriptorHandle, uint32_t newBinding)
+{
+	mUniformDescriptorManager.updateBufferDescriptorBinding(setHandle, descriptorHandle, newBinding);
 }
 
 VkSurfaceFormatKHR VulkanManager::chooseSwapSurfaceFormat(const std::vector<VkSurfaceFormatKHR> availableFormats)
@@ -814,6 +825,11 @@ bool VulkanManager::loadDescriptorSets(uint32_t framesInFlight)
 	mUniformDescriptorManager.initDescriptorSets(mLogicalDevice, mPhysicalDeviceManager.getPhysicalDevice(), framesInFlight);
 
 	return res;
+}
+
+void VulkanManager::updateDescriptorSets(uint32_t* setsToUpdate, uint32_t numSets)
+{
+	mUniformDescriptorManager.updateDescriptorSets(mLogicalDevice, mMaxFramesInFlight, setsToUpdate, numSets);
 }
 
 void VulkanManager::setUpdateGUICallback(UpdateGUICallback callback) { mUpdateGUICallback = std::move(callback); }
