@@ -37,14 +37,24 @@ struct PipelineAttachmentData
 //Struct to pass the main configurable values when creating the pipeline (rather than moving all the create info 
 // structs as parameters). Might need to refactor to have a better way of creating different pipelines
 struct ConfigurablePipelineValues {
+	std::vector<const DescriptorSetData*> descriptorSets;
 	std::vector<PipelineAttachmentData> attachmentData;
-
+	const std::vector<VkImageView>* pSwapChainImageViews;
+	const VertexInputData* pVertexInputData;
 	ShaderData* pShaderStages;
+	VkExtent2D viewportExtent;
 	uint32_t shaderStages;
-
 	VkPrimitiveTopology primitiveTopology;
-	VkBool32 depthWriteEnabled;
 	VkSampleCountFlagBits samples;
+	bool depthWriteEnabled;
+	bool usingDynamicRendering;
+
+	uint8_t padding[2];
+
+	ConfigurablePipelineValues(const ConfigurablePipelineValues&) = delete;
+	ConfigurablePipelineValues(ConfigurablePipelineValues&&) = default;
+	ConfigurablePipelineValues& operator=(ConfigurablePipelineValues&& other) = delete;
+	ConfigurablePipelineValues& operator=(const ConfigurablePipelineValues& other) = delete;
 };
 
 class GraphicsPipeline : public Pipeline {
@@ -54,10 +64,9 @@ public:
 	~GraphicsPipeline() = default;
 	GraphicsPipeline& operator=(const GraphicsPipeline& other) = default;
 
-	bool createPipeline(VkDevice logicalDevice, VkExtent2D viewportExtent, ConfigurablePipelineValues configValues,
-		VertexInputData vertexInputData, std::vector<VkImageView> swapChainImageViews, bool usingDynamicRendering);
+	bool createPipeline(VkDevice logicalDevice, const ConfigurablePipelineValues& configValues);
 	bool createRenderPass(VkDevice logicalDevice);
-	bool createPipelineFramebuffers(VkDevice logicalDevice, const std::vector<VkImageView>& swapChainImageViews);
+	bool createPipelineFramebuffers(VkDevice logicalDevice, const std::vector<VkImageView>* swapChainImageViews);
 
 	void cleanupPipeline(VkDevice logicalDevice) override;
 	void cleanupRenderPass(VkDevice logicalDevice);

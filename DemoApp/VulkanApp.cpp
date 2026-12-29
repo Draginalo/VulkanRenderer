@@ -76,15 +76,15 @@ bool VulkanApp::init(GLFWwindow* window)
 
 	////Manual defining of the uniform descriptors for the pipelines to be used
 
-	uint32_t modelDesSetHandle = mVM.createDescriptorSet();
-	uint32_t particlesDesSetHandle = mVM.createDescriptorSet();
+	mModelDesSetHandle = mVM.createDescriptorSet();
+	mParticleDesSetHandle = mVM.createDescriptorSet();
 
 	//Defines model view projection uniform for the model in scene 1.
 	// TODO: Make the VP part into a global uniform and then add a push constant for the model matrix of each model/GameObject
 	UniformBufferDescriptor mvpDescriptor = UniformBufferDescriptor(0, VK_SHADER_STAGE_VERTEX_BIT, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
 		sizeof(ModelViewProjectionUniformObject), &mMVP_UniformObject);
 
-	mVM.addDescriptor(modelDesSetHandle, mvpDescriptor);
+	mVM.addDescriptor(mModelDesSetHandle, mvpDescriptor);
 
 	VkDescriptorImageInfo imageInfo{};
 	imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -95,49 +95,35 @@ bool VulkanApp::init(GLFWwindow* window)
 	meshMaterialTextureDescriptor.setImageInfo(imageInfo);
 	meshMaterialTextureDescriptor.setDstBinding(1);
 
-	mVM.addDescriptor(modelDesSetHandle, meshMaterialTextureDescriptor);
+	mVM.addDescriptor(mModelDesSetHandle, meshMaterialTextureDescriptor);
 
 	//Defines the uniform descriptor for delta time for the compute scene
 	UniformBufferDescriptor dtDescriptor = UniformBufferDescriptor(0, VK_SHADER_STAGE_COMPUTE_BIT, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 
 		sizeof(DeltaTimeUniformObject), &mDtUniformObject);
-	mVM.addDescriptor(particlesDesSetHandle, dtDescriptor);
+	mVM.addDescriptor(mParticleDesSetHandle, dtDescriptor);
 
 	//Defines the descriptor for the current particle data
 	UniformBufferDescriptor currParticleDescriptor = UniformBufferDescriptor(2, VK_SHADER_STAGE_COMPUTE_BIT,
 		VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, sizeof(Particle2D) * PARTICLE_COUNT);
-	uint32_t currParticlesDesHandle = mVM.addDescriptor(particlesDesSetHandle, currParticleDescriptor);
+	mCurrParticlesDesHandle = mVM.addDescriptor(mParticleDesSetHandle, currParticleDescriptor);
 
 	//Defines the descriptor for the previous compute particle data
 	UniformBufferDescriptor prevParticleDescriptor{};
 	if (FRAMES_IN_FLIGHT == 1)
 	{
-		prevParticleDescriptor = UniformBufferDescriptor(1, VK_SHADER_STAGE_COMPUTE_BIT,
-			VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, sizeof(Particle2D) * PARTICLE_COUNT);
+		prevParticleDescriptor = UniformBufferDescriptor(1, VK_SHADER_STAGE_COMPUTE_BIT, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 
+			sizeof(Particle2D) * PARTICLE_COUNT);
 	}
 	else
 	{
 		//Uses the a previous frame's data instead of allocating a new buffer when we already have prev data
 		prevParticleDescriptor = UniformBufferDescriptor(1, VK_SHADER_STAGE_COMPUTE_BIT, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 
-			particlesDesSetHandle, currParticlesDesHandle, true);
+			mCurrParticlesDesHandle, true);
 	}
 
-	uint32_t prevParticlesDesSetHandle = mVM.addDescriptor(particlesDesSetHandle, prevParticleDescriptor);
+	mPrevParticlesDesHandle = mVM.addDescriptor(mParticleDesSetHandle, prevParticleDescriptor);
 
 	mVM.loadDescriptorSets(FRAMES_IN_FLIGHT);
-
-	//Creates scene 1 graphics pipeline and saves it as a pointer to load and create it's data
-	mGraphicsPipelineStorageList.push_back({});
-	GraphicsPipeline& scene1GraphicsPipeline = mGraphicsPipelineStorageList.back();
-
-	scene1GraphicsPipeline.setPipelineDescriptorSets({ mVM.getUniformDescriptorManager().getDescriptorSet(modelDesSetHandle)});
-
-	//Creates scene 2 graphics pipeline and saves it as a pointer to load and create it's data
-	mGraphicsPipelineStorageList.push_back({});
-
-	//Creates scene 2 compute pipeline and saves it as a pointer to load and create it's data
-	mComputePipelineStorageList.push_back({});
-	ComputePipeline& scene2ComputePipeline = mComputePipelineStorageList.back();
-	scene2ComputePipeline.setPipelineDescriptorSets({ mVM.getUniformDescriptorManager().getDescriptorSet(particlesDesSetHandle) });
 
 	std::vector<PipelineAttachmentData> attachmentData = {};
 
@@ -191,31 +177,39 @@ bool VulkanApp::init(GLFWwindow* window)
 	configValues.attachmentData = attachmentData;
 	configValues.pShaderStages = gp1Shaders.data();
 	configValues.shaderStages = static_cast<uint32_t>(gp1Shaders.size());
+	configValues.descriptorSets = { mVM.getUniformDescriptorManager().getDescriptorSet(mModelDesSetHandle) };
+	configValues.viewportExtent = swapChainExtent;
+	configValues.pVertexInputData = mHouseMesh.getVertexInputData();
+	configValues.usingDynamicRendering = mVM.getUsingDynamicRendering();
+	configValues.pSwapChainImageViews = &mVM.getSwapChainImageViews();
 
-	VertexInputData vertexInputInfo = mHouseMesh.getVertexInputData();
-
-	mGraphicsPipelineStorageList[0].createPipeline(mVM.getLogicalDevice(), swapChainExtent, configValues, vertexInputInfo,
-		mVM.getSwapChainImageViews(), mVM.getUsingDynamicRendering());
+	//Creates scene 1 graphics pipeline
+	mGraphicsPipelineStorageList.push_back({});
+	mGraphicsPipelineStorageList.back().createPipeline(mVM.getLogicalDevice(), configValues);
 
 	std::array<ShaderData, 2> gp2Shaders = { mShaders[2], mShaders[3] };
+	VertexInputData vertexInputInfo = Particle2D::getParticleInputData();
 
 	//Defiens config values for scene 2 graphics pipeline creation
-	configValues = {};
 	configValues.samples = mVM.getPhysicalDeviceManager().getMsaaSampleCount();
 	configValues.primitiveTopology = VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
 	configValues.depthWriteEnabled = false;
 	configValues.attachmentData = attachmentData;
 	configValues.pShaderStages = gp2Shaders.data();
 	configValues.shaderStages = static_cast<uint32_t>(gp2Shaders.size());
+	configValues.descriptorSets = { mVM.getUniformDescriptorManager().getDescriptorSet(mParticleDesSetHandle) };
+	configValues.pVertexInputData = &vertexInputInfo;
+	configValues.usingDynamicRendering = mVM.getUsingDynamicRendering();
+	configValues.pSwapChainImageViews = &mVM.getSwapChainImageViews();
 
-	vertexInputInfo = Particle2D::getParticleInputData();
-
-	mGraphicsPipelineStorageList[1].createPipeline(mVM.getLogicalDevice(), swapChainExtent, configValues,
-		vertexInputInfo, mVM.getSwapChainImageViews(), mVM.getUsingDynamicRendering());
+	//Creates scene 2 graphics pipeline
+	mGraphicsPipelineStorageList.push_back({});
+	mGraphicsPipelineStorageList.back().createPipeline(mVM.getLogicalDevice(), configValues);
 
 	//Creates scene 2 compute pipeline
-	mComputePipelineStorageList[0].creatPipeline(mVM.getLogicalDevice(), mShaders[4].shaderModule, 
-		glm::uvec3(PARTICLE_COUNT, 1, 1), glm::uvec3(256, 1, 1));
+	mComputePipelineStorageList.push_back({});
+	mComputePipelineStorageList.back().createPipeline(mVM.getLogicalDevice(), mShaders[4].shaderModule, 
+		{ mVM.getUniformDescriptorManager().getDescriptorSet(mParticleDesSetHandle) }, glm::uvec3(PARTICLE_COUNT / 256, 1, 1));
 
 	BufferDrawerData particleDrawData{};
 	particleDrawData.numVertices = PARTICLE_COUNT;
@@ -282,14 +276,12 @@ bool VulkanApp::init(GLFWwindow* window)
 
 	for (uint32_t i = 0; i < FRAMES_IN_FLIGHT; i++)
 	{
-		mVM.getUniformDescriptorManager().addDataToSSBOs(mVM.getLogicalDevice(), particles.data(), particlesDesSetHandle,
-			currParticlesDesHandle, i);
+		mVM.getUniformDescriptorManager().addDataToSSBOs(mVM.getLogicalDevice(), particles.data(), mCurrParticlesDesHandle, i);
 	}
 
 	if (FRAMES_IN_FLIGHT == 1)
 	{
-		mVM.getUniformDescriptorManager().addDataToSSBOs(mVM.getLogicalDevice(), particles.data(), particlesDesSetHandle, 
-			prevParticlesDesSetHandle, 0);
+		mVM.getUniformDescriptorManager().addDataToSSBOs(mVM.getLogicalDevice(), particles.data(), mPrevParticlesDesHandle, 0);
 	}
 
 	mVM.setUpdateGUICallback([this]() { updateGUI(); });
@@ -315,12 +307,12 @@ bool VulkanApp::drawFrame(float dt)
 
 	if (mCurrScene == 1 && FRAMES_IN_FLIGHT == 1)
 	{
-		uint32_t prevBinding = mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 1)->getDstBinding();
-		uint32_t currBinding = mComputePipelineStorageList[0].getPipelineBufferDescriptor(0, 2)->getDstBinding();
-		mVM.setUniformBufferDescriptorBinding(1, 1, currBinding);
-		mVM.setUniformBufferDescriptorBinding(1, 2, prevBinding);
+		uint32_t prevBinding = mVM.getUniformDescriptorManager().getDescriptor(mPrevParticlesDesHandle)->getDstBinding();
+		uint32_t currBinding = mVM.getUniformDescriptorManager().getDescriptor(mCurrParticlesDesHandle)->getDstBinding();
+		mVM.setUniformBufferDescriptorBinding(mPrevParticlesDesHandle, currBinding);
+		mVM.setUniformBufferDescriptorBinding(mCurrParticlesDesHandle, prevBinding);
 
-		std::array<uint32_t, 2> setsToUpdate = { 1 };
+		std::array<uint32_t, 2> setsToUpdate = { mParticleDesSetHandle };
 		mVM.updateDescriptorSets(setsToUpdate.data(), (uint32_t)setsToUpdate.size());
 		
 		//Updates the new curr buffer to draw from
@@ -402,7 +394,7 @@ bool VulkanApp::drawFrame(float dt)
 
 			if (!mVM.getUsingDynamicRendering())
 			{
-				graphicsPipeline.createPipelineFramebuffers(mVM.getLogicalDevice(), mVM.getSwapChainImageViews());
+				graphicsPipeline.createPipelineFramebuffers(mVM.getLogicalDevice(), &mVM.getSwapChainImageViews());
 			}
 		}
 	}
@@ -492,6 +484,8 @@ void VulkanApp::handlePipelineChanges()
 
 		std::array<ShaderData, 2> gp1Shaders = { mShaders[0], mShaders[1] };
 
+		VkExtent2D swapChainExtent = mVM.getSwapChainExtent();
+
 		//Defiens config values for scene 1 graphics pipeline creation, including shaders and the vertex input data for the vertex shader
 		ConfigurablePipelineValues configValues{};
 		configValues.samples = mVM.getPhysicalDeviceManager().getMsaaSampleCount();
@@ -500,28 +494,32 @@ void VulkanApp::handlePipelineChanges()
 		configValues.attachmentData = attachmentData;
 		configValues.pShaderStages = gp1Shaders.data();
 		configValues.shaderStages = static_cast<uint32_t>(gp1Shaders.size());
+		configValues.descriptorSets = { mVM.getUniformDescriptorManager().getDescriptorSet(mModelDesSetHandle) };
+		configValues.viewportExtent = swapChainExtent;
+		configValues.pVertexInputData = mHouseMesh.getVertexInputData();
+		configValues.usingDynamicRendering = mVM.getUsingDynamicRendering();
+		configValues.pSwapChainImageViews = &mVM.getSwapChainImageViews();
 
-		VkExtent2D swapChainExtent = mVM.getSwapChainExtent();
-		VertexInputData vertexInputInfo = mHouseMesh.getVertexInputData();
-
-		mGraphicsPipelineStorageList[0].createPipeline(mVM.getLogicalDevice(), swapChainExtent, configValues, vertexInputInfo,
-			mVM.getSwapChainImageViews(), mVM.getUsingDynamicRendering());
+		//Recreates scene 1 graphics pipeline
+		mGraphicsPipelineStorageList[0].createPipeline(mVM.getLogicalDevice(), configValues);
 
 		std::array<ShaderData, 2> gp2Shaders = { mShaders[2], mShaders[3] };
+		VertexInputData vertexInputInfo = Particle2D::getParticleInputData();
 
 		//Defiens config values for scene 2 graphics pipeline creation
-		configValues = {};
 		configValues.samples = mVM.getPhysicalDeviceManager().getMsaaSampleCount();
 		configValues.primitiveTopology = VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
 		configValues.depthWriteEnabled = false;
 		configValues.attachmentData = attachmentData;
 		configValues.pShaderStages = gp2Shaders.data();
 		configValues.shaderStages = static_cast<uint32_t>(gp2Shaders.size());
+		configValues.descriptorSets = { mVM.getUniformDescriptorManager().getDescriptorSet(mParticleDesSetHandle) };
+		configValues.pVertexInputData = &vertexInputInfo;
+		configValues.usingDynamicRendering = mVM.getUsingDynamicRendering();
+		configValues.pSwapChainImageViews = &mVM.getSwapChainImageViews();
 
-		vertexInputInfo = Particle2D::getParticleInputData();
-
-		mGraphicsPipelineStorageList[1].createPipeline(mVM.getLogicalDevice(), swapChainExtent, configValues,
-			vertexInputInfo, mVM.getSwapChainImageViews(), mVM.getUsingDynamicRendering());
+		//Recreates scene 2 graphics pipeline
+		mGraphicsPipelineStorageList[1].createPipeline(mVM.getLogicalDevice(), configValues);
 
 		mSwitchingRenderMethod = false;
 	}

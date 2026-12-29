@@ -22,7 +22,7 @@ public:
 	void draw(VkCommandBuffer commandBuffer, uint32_t currFrame) const override;
 	std::vector<VkDescriptorBufferInfo> getBufferInfos_FiF() const override;
 
-	const VertexInputData getVertexInputData() const;
+	const VertexInputData* getVertexInputData() const;
 protected:
 	VertexInputData mVertexInputData{};
 

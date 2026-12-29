@@ -32,6 +32,7 @@ class UniformDescriptorManager {
 public:
 	bool createDescriptorPool(VkDevice logicalDevice, uint32_t maxFramesInFlight);
 	uint32_t createDescriptorSet();
+
 	uint32_t addDescriptor(uint32_t descriptorSetHandle, UniformBufferDescriptor& descriptor);
 	uint32_t addDescriptor(uint32_t descriptorSetHandle, UniformImageDescriptor& descriptor);
 
@@ -42,15 +43,16 @@ public:
 	void bindPipelineSpecificDescriptorSet(VkCommandBuffer commandBuffer, Pipeline* pipeline, uint32_t currFrame);
 
 	void bindSSBOs(VkCommandBuffer commandBuffer, uint32_t currFrame, uint32_t numParticles);
-	bool addDataToSSBOs(VkDevice logicalDevice, void* pData, uint32_t setHandle, uint32_t descriptorHandle, uint32_t frame) const;
+	bool addDataToSSBOs(VkDevice logicalDevice, void* pData, uint32_t descriptorHandle, uint32_t frame) const;
 
 	void cleanup(VkDevice logicalDevice);
 
 	const std::vector<VkBuffer>& getPipelineDescriptorSSBO() const;
+	const UniformDescriptor* getDescriptor(uint32_t descriptorHandle) const;
 	const DescriptorSetData* getDescriptorSet(uint32_t setHandle) const;
-	void setDescriptorSetBufferInfo(uint32_t setHandle, uint32_t descriptorHandle, VkDescriptorBufferInfo bufferInfo, uint32_t frame);
-
-	void updateBufferDescriptorBinding(uint32_t setHandle, uint32_t descriptorHandle, uint32_t newBinding);
+	void setDescriptorSetBufferInfo(uint32_t descriptorHandle, VkDescriptorBufferInfo bufferInfo, uint32_t frame);
+	 
+	void updateBufferDescriptorBinding(uint32_t descriptorHandle, uint32_t newBinding);
 	void updateDescriptorSets(VkDevice logicalDevice, uint32_t maxFramesInFlight, uint32_t* setsToUpdate, uint32_t numSets);
 private:
 	bool createUniformBuffers(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, VkDeviceSize bufferSize,

@@ -2,13 +2,15 @@
 
 ComputePipeline::ComputePipeline() : Pipeline(true) {}
 
-bool ComputePipeline::creatPipeline(VkDevice logicalDevice, VkShaderModule computeShaderModule, glm::uvec3 groupCount,
-	glm::uvec3 groupCountDivisor)
+bool ComputePipeline::createPipeline(VkDevice logicalDevice, VkShaderModule computeShaderModule,
+	std::vector<const DescriptorSetData*> descriptorSets, glm::uvec3 groupCount)
 {
 	if (!mPipelineDescriptorSets.empty() && mPipelineDescriptorSets[0]->getDescriptorSetLayout() == VK_NULL_HANDLE)
 	{
 		throw std::runtime_error("The pipeline descriptor set data must be added and initialized prior to creating the pipeline...");
 	}
+
+	mPipelineDescriptorSets = descriptorSets;
 
 	std::vector<VkDescriptorSetLayout> layouts = {};
 	for (const DescriptorSetData* set : mPipelineDescriptorSets)
@@ -45,7 +47,6 @@ bool ComputePipeline::creatPipeline(VkDevice logicalDevice, VkShaderModule compu
 	}
 
 	mGroupCount = groupCount;
-	mGroupCountDivisor = groupCountDivisor;
 
 	return true;
 }
@@ -67,10 +68,7 @@ bool ComputePipeline::recordPipelineCommands(VkCommandBuffer commandBuffer, cons
 	(void)fpCmdBeginRenderingKHR;
 	(void)fpCmdEndRenderingKHR;
 
-	vkCmdDispatch(commandBuffer, 
-		mGroupCount.x / mGroupCountDivisor.x, 
-		mGroupCount.y / mGroupCountDivisor.y, 
-		mGroupCount.z / mGroupCountDivisor.z);
+	vkCmdDispatch(commandBuffer, mGroupCount.x, mGroupCount.y, mGroupCount.z);
 
 	return true;
 }

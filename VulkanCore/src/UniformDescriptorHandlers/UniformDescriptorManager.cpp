@@ -12,18 +12,33 @@ uint32_t UniformDescriptorManager::addDescriptor(uint32_t descriptorSetHandle, U
 	//Copies necessary data from source descriptor if uses source descriptor (only really needs data size)
 	if (descriptor.usesOtherBuffer())
 	{
-		uint32_t srcDesHandle = descriptor.getSrcDescriptorHandle();
-		uint32_t srcDesSetHandle = descriptor.getSrcDescriptorSetHandle();
+		uint32_t srcDescriptorHandle = descriptor.getSrcDescriptorHandle();
+
+		srcDescriptorHandle &= 0x1fffffff;
+		uint16_t srcDesSetHandle = srcDescriptorHandle >> 16;
+		uint16_t srcDesHandle = static_cast<uint16_t>(srcDescriptorHandle);
 
 		descriptor.setDataSize(mGlobalDescriptorSets[srcDesSetHandle].getUniformBufferDescriptors()[srcDesHandle].getDataSize());
 	}
 
-	return mGlobalDescriptorSets[descriptorSetHandle].addDescriptor(descriptor);
+	uint32_t combinedHandle = mGlobalDescriptorSets[descriptorSetHandle].addDescriptor(descriptor);
+	combinedHandle |= descriptorSetHandle << 16;
+	combinedHandle |= 1U << 31;
+	combinedHandle &= ~(1U << 30);
+	combinedHandle &= ~(1U << 29);
+
+	return combinedHandle;
 }
 
 uint32_t UniformDescriptorManager::addDescriptor(uint32_t descriptorSetHandle, UniformImageDescriptor& descriptor)
 {
-	return mGlobalDescriptorSets[descriptorSetHandle].addDescriptor(descriptor);
+	uint32_t combinedHandle = mGlobalDescriptorSets[descriptorSetHandle].addDescriptor(descriptor);
+	combinedHandle |= descriptorSetHandle << 16;
+	combinedHandle &= ~(1U << 31);
+	combinedHandle |= 1U << 30;
+	combinedHandle &= ~(1U << 29);
+
+	return combinedHandle;
 }
 
 void UniformDescriptorManager::initDescriptorSets(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, 
@@ -58,8 +73,11 @@ void UniformDescriptorManager::initDescriptorSets(VkDevice logicalDevice, VkPhys
 			//Copies necessary data from source descriptor if uses source descriptor (only really needs data size)
 			if (buffDescriptors[j].usesOtherBuffer())
 			{
-				uint32_t srcDesHandle = buffDescriptors[j].getSrcDescriptorHandle();
-				uint32_t srcDesSetHandle = buffDescriptors[j].getSrcDescriptorSetHandle();
+				uint32_t srcDescriptorHandle = buffDescriptors[j].getSrcDescriptorHandle();
+
+				srcDescriptorHandle &= 0x1fffffff;
+				uint16_t srcDesSetHandle = srcDescriptorHandle >> 16;
+				uint16_t srcDesHandle = static_cast<uint16_t>(srcDescriptorHandle);
 
 				mGlobalDescriptorSets[i].setUniformBufferSrcRef(j, 
 					&mGlobalDescriptorSets[srcDesSetHandle].getUniformBufferDescriptors()[srcDesHandle]);
@@ -200,10 +218,13 @@ void UniformDescriptorManager::bindSSBOs(VkCommandBuffer commandBuffer, uint32_t
 	vkCmdDraw(commandBuffer, numParticles, 1, 0, 0);
 }
 
-bool UniformDescriptorManager::addDataToSSBOs(VkDevice logicalDevice, void* pData, uint32_t setHandle, uint32_t descriptorHandle,
+bool UniformDescriptorManager::addDataToSSBOs(VkDevice logicalDevice, void* pData, uint32_t descriptorHandle,
 	uint32_t frame) const
 {
-	const UniformBufferDescriptor& pDescriptorData = mGlobalDescriptorSets[setHandle].getUniformBufferDescriptors()[descriptorHandle];
+	descriptorHandle &= 0x1fffffff;
+	uint16_t setHandle = descriptorHandle >> 16;
+	uint16_t desHandle = static_cast<uint16_t>(descriptorHandle);
+	const UniformBufferDescriptor& pDescriptorData = mGlobalDescriptorSets[setHandle].getUniformBufferDescriptors()[desHandle];
 	if (pDescriptorData.getSourceFromPastFrame()) { 
 		std::cout << "\nCan't add data to previous frame data" << std::endl;
 		return false; 
@@ -250,17 +271,44 @@ void UniformDescriptorManager::cleanup(VkDevice logicalDevice)
 }
 
 const std::vector<VkBuffer>& UniformDescriptorManager::getPipelineDescriptorSSBO() const { return mPipelineDescriptorSSBOs; }
+const UniformDescriptor* UniformDescriptorManager::getDescriptor(uint32_t descriptorHandle) const 
+{ 
+	bool isBufferType = static_cast<bool>((descriptorHandle >> 31) & 1U);
+	bool isImageType = static_cast<bool>((descriptorHandle >> 30) & 1U);
+
+	descriptorHandle &= 0x1fffffff;
+	uint16_t setHandle = descriptorHandle >> 16;
+	uint16_t desHandle = static_cast<uint16_t>(descriptorHandle);
+	const UniformDescriptor* descriptor = nullptr;
+
+	if (isBufferType)
+	{
+		descriptor = &(mGlobalDescriptorSets[setHandle].getUniformBufferDescriptors()[desHandle]);
+	}
+	else if (isImageType)
+	{
+		descriptor = &(mGlobalDescriptorSets[setHandle].getUniformImageDescriptors()[desHandle]);
+	}
+
+	return descriptor; 
+}
 const DescriptorSetData* UniformDescriptorManager::getDescriptorSet(uint32_t setHandle) const { return &mGlobalDescriptorSets[setHandle]; }
 
-void UniformDescriptorManager::setDescriptorSetBufferInfo(uint32_t setHandle, uint32_t descriptorHandle, VkDescriptorBufferInfo bufferInfo, 
+void UniformDescriptorManager::setDescriptorSetBufferInfo(uint32_t descriptorHandle, VkDescriptorBufferInfo bufferInfo, 
 	uint32_t frame)
 {
-	mGlobalDescriptorSets[setHandle].setUniformBufferInfo(descriptorHandle, bufferInfo, frame);
+	descriptorHandle &= 0x1fffffff;
+	uint16_t setHandle = descriptorHandle >> 16;
+	uint16_t desHandle = static_cast<uint16_t>(descriptorHandle);
+	mGlobalDescriptorSets[setHandle].setUniformBufferInfo(desHandle, bufferInfo, frame);
 }
 
-void UniformDescriptorManager::updateBufferDescriptorBinding(uint32_t setHandle, uint32_t descriptorHandle, uint32_t newBinding)
+void UniformDescriptorManager::updateBufferDescriptorBinding(uint32_t descriptorHandle, uint32_t newBinding)
 {
-	mGlobalDescriptorSets[setHandle].setUniformBufferBinding(descriptorHandle, newBinding);
+	descriptorHandle &= 0x1fffffff;
+	uint16_t setHandle = descriptorHandle >> 16;
+	uint16_t desHandle = static_cast<uint16_t>(descriptorHandle);
+	mGlobalDescriptorSets[setHandle].setUniformBufferBinding(desHandle, newBinding);
 }
 
 void UniformDescriptorManager::updateDescriptorSets(VkDevice logicalDevice, uint32_t maxFramesInFlight, 

@@ -62,6 +62,11 @@ private:
 
 	DeltaTimeUniformObject mDtUniformObject{};
 
+	uint32_t mPrevParticlesDesHandle = 0;
+	uint32_t mCurrParticlesDesHandle = 0;
+	uint32_t mParticleDesSetHandle = 0;
+	uint32_t mModelDesSetHandle = 0;
+
 	const uint32_t FRAMES_IN_FLIGHT = 2;
 	const uint32_t PARTICLE_COUNT = 256000;
 	uint32_t mCurrScene = 0;

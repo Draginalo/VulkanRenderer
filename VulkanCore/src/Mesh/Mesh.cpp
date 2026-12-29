@@ -44,4 +44,4 @@ std::vector<VkDescriptorBufferInfo> Mesh::getBufferInfos_FiF() const
 	return { { mVertexBuffer, mVertexBuffSize, mVertexBuffOffset } };
 }
 
-const VertexInputData Mesh::getVertexInputData() const { return mVertexInputData; }
+const VertexInputData* Mesh::getVertexInputData() const { return &mVertexInputData; }

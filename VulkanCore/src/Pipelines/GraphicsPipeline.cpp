@@ -3,25 +3,25 @@
 #include "VulkanCore/Helpers/TextureImageHelpers.hpp"
 #include "VulkanCore/Helpers/BufferHelpers.hpp"
 
-bool GraphicsPipeline::createPipeline(VkDevice logicalDevice, VkExtent2D viewportExtent, ConfigurablePipelineValues configValues,
-	VertexInputData vertexInputData, std::vector<VkImageView> swapChainImageViews, bool usingDynamicRendering)
+bool GraphicsPipeline::createPipeline(VkDevice logicalDevice, const ConfigurablePipelineValues& configValues)
 {
 	if (!mPipelineDescriptorSets.empty() && mPipelineDescriptorSets[0]->getDescriptorSetLayout() == VK_NULL_HANDLE)
 	{
 		throw std::runtime_error("The pipeline descriptor set data must be added and initialized prior to creating the pipeline...");
 	}
 
-	mDynamicRenderingEnabled = usingDynamicRendering;
+	mDynamicRenderingEnabled = configValues.usingDynamicRendering;
 
-	mRenderExtent = viewportExtent;
+	mRenderExtent = configValues.viewportExtent;
 	mAttachments = configValues.attachmentData;
 	mMSAA_PipelineSamples = configValues.samples;
+	mPipelineDescriptorSets = configValues.descriptorSets;
 
 	if (!mDynamicRenderingEnabled)
 	{
 		createRenderPass(logicalDevice);
 		
-		createPipelineFramebuffers(logicalDevice, swapChainImageViews);
+		createPipelineFramebuffers(logicalDevice, configValues.pSwapChainImageViews);
 	}
 
 	std::vector<VkDescriptorSetLayout> layouts = {};
@@ -72,8 +72,8 @@ bool GraphicsPipeline::createPipeline(VkDevice logicalDevice, VkExtent2D viewpor
 	assemblyInputInfo.topology = configValues.primitiveTopology;
 	assemblyInputInfo.primitiveRestartEnable = VK_FALSE;
 
-	vertexBindingDescription = vertexInputData.vertexInputBinding;
-	vertexAttributeDescription = vertexInputData.vertexInputAttributes;
+	vertexBindingDescription = configValues.pVertexInputData->vertexInputBinding;
+	vertexAttributeDescription = configValues.pVertexInputData->vertexInputAttributes;
 
 	VkPipelineVertexInputStateCreateInfo vertexInputInfo{};
 	vertexInputInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
@@ -85,15 +85,15 @@ bool GraphicsPipeline::createPipeline(VkDevice logicalDevice, VkExtent2D viewpor
 	VkViewport viewport{};
 	viewport.x = 0;
 	viewport.y = 0;
-	viewport.width = (float)viewportExtent.width;
-	viewport.height = (float)viewportExtent.height;
+	viewport.width = (float)configValues.viewportExtent.width;
+	viewport.height = (float)configValues.viewportExtent.height;
 	viewport.minDepth = 0.0;
 	viewport.maxDepth = 1.0;
 	(void)viewport; //To be used
 
 	VkRect2D scissorRect{};
 	scissorRect.offset = { 0, 0 };
-	scissorRect.extent = viewportExtent;
+	scissorRect.extent = configValues.viewportExtent;
 
 	VkPipelineViewportStateCreateInfo viewportCreateInfo{};
 	viewportCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
@@ -305,7 +305,7 @@ bool GraphicsPipeline::createRenderPass(VkDevice logicalDevice)
 	return true;
 }
 
-bool GraphicsPipeline::createPipelineFramebuffers(VkDevice logicalDevice, const std::vector<VkImageView>& swapChainImageViews)
+bool GraphicsPipeline::createPipelineFramebuffers(VkDevice logicalDevice, const std::vector<VkImageView>* swapChainImageViews)
 {
 	std::vector<VkImageView> attachmentViews = {};
 	int outputIndex = -1;

@@ -167,7 +167,7 @@ VulkanManager::DrawResult VulkanManager::drawFrame()
 	if (result == VK_ERROR_OUT_OF_DATE_KHR)
 	{
 		recreateSwapChain();
-		mGUIHandler.changeGUIRenderExtent(mSwapChainImageExtent, mLogicalDevice, mSwapChainImageViews);
+		mGUIHandler.changeGUIRenderExtent(mSwapChainImageExtent, mLogicalDevice, &mSwapChainImageViews);
 		return NEED_TO_RELOAD;
 	}
 	else if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR)
@@ -222,7 +222,7 @@ VulkanManager::DrawResult VulkanManager::drawFrame()
 	if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR || mFramebuffersResized)
 	{
 		recreateSwapChain();
-		mGUIHandler.changeGUIRenderExtent(mSwapChainImageExtent, mLogicalDevice, mSwapChainImageViews);
+		mGUIHandler.changeGUIRenderExtent(mSwapChainImageExtent, mLogicalDevice, &mSwapChainImageViews);
 		mFramebuffersResized = false;
 		return NEED_TO_RELOAD;
 	}
@@ -534,15 +534,15 @@ void VulkanManager::setUsingDynamicRendering(bool usingDynamicRendering)
 	mGUIHandler.reloadGUI(mpWindow, this);
 }
 
-void VulkanManager::setUniformBufferDescriptorInfo(uint32_t setHandle, uint32_t descriptorHandle, VkDescriptorBufferInfo bufferInfo,
+void VulkanManager::setUniformBufferDescriptorInfo(uint32_t descriptorHandle, VkDescriptorBufferInfo bufferInfo,
 	uint32_t frame)
 {
-	mUniformDescriptorManager.setDescriptorSetBufferInfo(setHandle, descriptorHandle, bufferInfo, frame);
+	mUniformDescriptorManager.setDescriptorSetBufferInfo(descriptorHandle, bufferInfo, frame);
 }
 
-void VulkanManager::setUniformBufferDescriptorBinding(uint32_t setHandle, uint32_t descriptorHandle, uint32_t newBinding)
+void VulkanManager::setUniformBufferDescriptorBinding(uint32_t descriptorHandle, uint32_t newBinding)
 {
-	mUniformDescriptorManager.updateBufferDescriptorBinding(setHandle, descriptorHandle, newBinding);
+	mUniformDescriptorManager.updateBufferDescriptorBinding(descriptorHandle, newBinding);
 }
 
 VkSurfaceFormatKHR VulkanManager::chooseSwapSurfaceFormat(const std::vector<VkSurfaceFormatKHR> availableFormats)

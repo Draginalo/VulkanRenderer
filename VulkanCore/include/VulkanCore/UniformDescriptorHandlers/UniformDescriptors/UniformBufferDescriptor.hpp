@@ -8,7 +8,7 @@ public:
 	UniformBufferDescriptor(uint32_t dstBinding = 0, VkShaderStageFlagBits stageFlags = VK_SHADER_STAGE_VERTEX_BIT,
 		VkDescriptorType uniformType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, uint32_t dataSize = 0, void* dataPointer = nullptr);
 	UniformBufferDescriptor(uint32_t dstBinding, VkShaderStageFlagBits stageFlags, VkDescriptorType uniformType,
-		uint32_t srcDescriptorSetHandle, uint32_t srcDescriptorHandle, bool srcFromPastFrame);
+		uint32_t srcDescriptorHandle, bool srcFromPastFrame);
 
 	void allocateBuffers_FiF(uint32_t maxFramesInFlight);
 	void setBufferInfo(VkDescriptorBufferInfo bufferInfo, uint32_t frame);
@@ -22,7 +22,6 @@ public:
 	const std::vector<VkDescriptorBufferInfo>& getAllBuffersInfos_FiF() const;
 
 	uint32_t getSrcDescriptorHandle() const;
-	uint32_t getSrcDescriptorSetHandle() const;
 
 	VkDescriptorSetLayoutBinding getDescriptorSetLayoutBinding() const override {
 		VkDescriptorSetLayoutBinding layout{};
@@ -55,7 +54,6 @@ private:
 	//For buffer descriptors that reuse existing buffers (compute writes and graphics reads same buffer)
 	const UniformBufferDescriptor* mpSrcRef;
 	uint32_t mSrcDescriptorHandle;
-	uint32_t mSrcDescriptorSetHandle;
 
 	uint32_t mBufferSize;
 
@@ -67,6 +65,6 @@ private:
 	#if (defined(_M_IX86) || defined(__i386__))
 		uint8_t padding[7] = {};
 	#else
-		uint8_t padding[2] = {};
+		uint8_t padding[6] = {};
 	#endif
 };

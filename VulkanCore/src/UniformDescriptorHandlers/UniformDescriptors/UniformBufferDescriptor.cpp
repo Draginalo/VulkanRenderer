@@ -3,16 +3,15 @@
 UniformBufferDescriptor::UniformBufferDescriptor(uint32_t dstBinding, 
 	VkShaderStageFlagBits stageFlags, VkDescriptorType uniformType, uint32_t dataSize, void* dataPointer) : 
 	UniformDescriptor(dstBinding, stageFlags, uniformType), mDataPointer(dataPointer), mSrcDescriptorHandle(0), 
-	mSrcDescriptorSetHandle(0), mSourceFromPastFrame(false)
+	mSourceFromPastFrame(false)
 { 
 	mBufferSize = dataSize;
 	mUsesSrcRef = false;
 }
 
 UniformBufferDescriptor::UniformBufferDescriptor(uint32_t dstBinding, VkShaderStageFlagBits stageFlags, VkDescriptorType uniformType, 
-	uint32_t srcDescriptorSetHandle, uint32_t srcDescriptorHandle, bool srcFromPastFrame) :
-	UniformDescriptor(dstBinding, stageFlags, uniformType), mpSrcRef(nullptr), mSrcDescriptorHandle(srcDescriptorHandle), 
-	mSrcDescriptorSetHandle(srcDescriptorSetHandle), mSourceFromPastFrame(srcFromPastFrame), mUsesSrcRef(true) {}
+	uint32_t srcDescriptorHandle, bool srcFromPastFrame) : UniformDescriptor(dstBinding, stageFlags, uniformType), 
+	mpSrcRef(nullptr), mSrcDescriptorHandle(srcDescriptorHandle), mSourceFromPastFrame(srcFromPastFrame), mUsesSrcRef(true) {}
 
 //Inline one liners
 void UniformBufferDescriptor::allocateBuffers_FiF(uint32_t maxFramesInFlight) { mBufferInfos_FiF.resize(maxFramesInFlight); }
@@ -45,4 +44,3 @@ const std::vector<VkDescriptorBufferInfo>& UniformBufferDescriptor::getAllBuffer
 }
 
 uint32_t UniformBufferDescriptor::getSrcDescriptorHandle() const { return mSrcDescriptorHandle; }
-uint32_t UniformBufferDescriptor::getSrcDescriptorSetHandle() const { return mSrcDescriptorSetHandle; }

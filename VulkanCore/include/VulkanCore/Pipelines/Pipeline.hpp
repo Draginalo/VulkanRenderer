@@ -31,8 +31,8 @@ struct PipelineDependencyInfo {
 
 struct ShaderData
 {
-	VkShaderModule shaderModule;
-	VkShaderStageFlagBits stage;
+	VkShaderModule shaderModule = {};
+	VkShaderStageFlagBits stage = {};
 
 private:
 	uint8_t padding[4] = {};
@@ -43,8 +43,6 @@ public:
 	Pipeline(bool isComputePipeline = false);
 	virtual ~Pipeline() = default;
 
-	void setPipelineDescriptorSets(std::vector<const DescriptorSetData*> sets);
-
 	virtual bool recordPipelineCommands(VkCommandBuffer commandBuffer, const Drawable* drawable, VkImage& swapChainImage,
 		VkImageView& swapChainImageView, uint32_t imageIndex, uint32_t currFrame, void(__stdcall* fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*),
 		void(__stdcall* fpCmdEndRenderingKHR)(VkCommandBuffer)) = 0;
@@ -54,7 +52,6 @@ public:
 	VkPipeline getPipeline() const;
 	VkPipelineLayout getPipelineLayout() const;
 	const std::vector<const DescriptorSetData*>& getPipelineDescriptorSetsData() const;
-	const UniformBufferDescriptor* getPipelineBufferDescriptor(uint32_t setIndex, uint32_t bufferIndex) const;
 	uint32_t getPipelineID() const;
 	bool getIsComputePipeline() const;
 	void setDependencyInfo(PipelineDependencyInfo dependencyInfo);

@@ -39,18 +39,18 @@ bool createBuffer(VkDevice logicalDevice, VkPhysicalDevice physicalDevice, VkDev
 	return true;
 }
 
-bool createFramebuffers_FIF(VkDevice logicalDevice, const std::vector<VkImageView>& swapChainImageViews,
+bool createFramebuffers_FIF(VkDevice logicalDevice, const std::vector<VkImageView>* swapChainImageViews,
 	std::vector<VkImageView>& attachments, uint32_t swapChainAttachmentIndex,
 	VkExtent2D extent, std::vector<VkFramebuffer>& framebuffers, VkRenderPass renderPass)
 {
 	if (renderPass == VK_NULL_HANDLE) { return false; }
-	size_t frames = swapChainImageViews.size();
+	size_t frames = swapChainImageViews->size();
 
 	framebuffers.resize(frames);
 
 	for (size_t i = 0; i < frames; i++)
 	{
-		attachments[swapChainAttachmentIndex] = swapChainImageViews[i];
+		attachments[swapChainAttachmentIndex] = swapChainImageViews->at(i);
 
 		VkFramebufferCreateInfo framebufferInfo{};
 		framebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;

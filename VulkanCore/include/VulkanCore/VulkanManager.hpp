@@ -118,7 +118,7 @@ public:
 	//Returns handle to created descriptor set
 	uint32_t createDescriptorSet();
 
-	//Returns handle to created descriptor
+	//Returns handle to created descriptor (conatins set handle and descriptor type)
 	uint32_t addDescriptor(uint32_t descriptorSetHandle, UniformBufferDescriptor& descriptor);
 	uint32_t addDescriptor(uint32_t descriptorSetHandle, UniformImageDescriptor& descriptor);
 
@@ -127,12 +127,12 @@ public:
 
 	//For the purposes of changing what buffer data is used at runtime (for cases such as swapping buffers)
 	// Don't forget to call updateDescriptorSets after all changes to descriptor sets have been made
-	void setUniformBufferDescriptorInfo(uint32_t setHandle, uint32_t descriptorHandle, VkDescriptorBufferInfo bufferInfo,
+	void setUniformBufferDescriptorInfo(uint32_t descriptorHandle, VkDescriptorBufferInfo bufferInfo,
 		uint32_t frame);
 
 	//For the purposes of changing descriptor bindings at runtime (eg. for swapping buffers without needing to change buffer info)
 	// Don't forget to call updateDescriptorSets after all changes to descriptor sets have been made
-	void setUniformBufferDescriptorBinding(uint32_t setHandle, uint32_t descriptorHandle, uint32_t newBinding);
+	void setUniformBufferDescriptorBinding(uint32_t descriptorHandle, uint32_t newBinding);
 
 private:
 	bool createInstance();

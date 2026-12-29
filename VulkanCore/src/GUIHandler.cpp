@@ -68,7 +68,7 @@ void GUIHandler::initImGUI(GLFWwindow* window, const VulkanManager* vulkanManage
 void GUIHandler::allocateGUIResources(const VulkanManager* vulkanManager)
 {
 	createGUIRenderPassData(vulkanManager->getLogicalDevice(), vulkanManager->getSwapChainImageFormat(),
-		vulkanManager->getSwapChainExtent(), vulkanManager->getSwapChainImageViews());
+		vulkanManager->getSwapChainExtent(), &vulkanManager->getSwapChainImageViews());
 
 	std::vector<VkDescriptorPoolSize> poolSizes =
 	{
@@ -99,7 +99,7 @@ void GUIHandler::allocateGUIResources(const VulkanManager* vulkanManager)
 }
 
 bool GUIHandler::createGUIRenderPassData(VkDevice logicalDevice, VkFormat colorFormat, VkExtent2D renderExtent,
-	const std::vector<VkImageView>& swapChainImageViews)
+	const std::vector<VkImageView>* swapChainImageViews)
 {
 	VkAttachmentDescription colorAttachment{};
 	colorAttachment.format = colorFormat;
@@ -156,7 +156,7 @@ void GUIHandler::reloadGUI(GLFWwindow* window, const VulkanManager* vulkanManage
 	initImGUI(window, vulkanManager);
 }
 
-void GUIHandler::changeGUIRenderExtent(VkExtent2D extent, VkDevice logicalDevice, const std::vector<VkImageView>& swapChainImageViews)
+void GUIHandler::changeGUIRenderExtent(VkExtent2D extent, VkDevice logicalDevice, const std::vector<VkImageView>* swapChainImageViews)
 {
 	for (VkFramebuffer framebuffer : mImGUIFramebuffers)
 	{
