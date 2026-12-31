@@ -51,7 +51,7 @@ enum Scene
 struct SceneData 
 {
 	const char* name = "";
-	std::vector<RenderNode> sceneGameObjects = {};
+	std::vector<DrawableData> sceneGameObjects = {};
 	Scene sceneType = {};
 	bool selected = false;
 
@@ -94,6 +94,7 @@ public:
 	void setUpdateGUICallback(UpdateGUICallback callback);
 	void setUsingDynamicRendering(bool usingDynamicRendering);
 	void markFramebuffersResized();
+	void addRenderGraphDependencyInfo(Pipeline* targetPipeline, const PipelineDependencyInfo& depInfo);
 
 
 	////GETTERS////
@@ -175,7 +176,6 @@ private:
 	bool submitSingleTimeCommandBuffer();
 
 	////SYNCHRONIZATION////
-	void handleInjectPipelineMemoryBarriers(VkCommandBuffer commandBuffer, Pipeline* sourcePipeline);
 	bool createSyncObjects();
 
 	////DATA BUFFERS////

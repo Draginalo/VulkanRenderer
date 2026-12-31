@@ -23,12 +23,6 @@ struct Material {
 	#endif
 };
 
-struct PipelineDependencyInfo {
-	//TODO: Expand this to depend on multiple pipelines with other types of memory barriers that are not tied to a specific pipeline
-	Pipeline* dependsOnPipeline = nullptr;
-	std::vector<VkBufferMemoryBarrier2> buffMemBarriers;
-};
-
 struct ShaderData
 {
 	VkShaderModule shaderModule = {};
@@ -54,8 +48,6 @@ public:
 	const std::vector<const DescriptorSetData*>& getPipelineDescriptorSetsData() const;
 	uint32_t getPipelineID() const;
 	bool getIsComputePipeline() const;
-	void setDependencyInfo(PipelineDependencyInfo dependencyInfo);
-	PipelineDependencyInfo* getPipelineDependencyInfo();
 
 	virtual void bindPipeline(VkCommandBuffer commandBuffer) = 0;
 
@@ -65,8 +57,6 @@ protected:
 
 	VkPipelineLayout mPipelineLayout = {};
 	VkPipeline mPipeline = {};
-
-	PipelineDependencyInfo mDependencyInfo;
 
 	uint32_t mPipelineID;
 	static uint32_t mNumPipelineInstances;

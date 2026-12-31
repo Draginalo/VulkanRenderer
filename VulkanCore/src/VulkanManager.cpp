@@ -113,7 +113,7 @@ bool VulkanManager::recordCommandBuffers(uint32_t currFrame, uint32_t imageIndex
 
 		//Injects memory barriers for next pipeline if they exist (for example if a graphics pipeline renders the result of a 
 		// compute pipeline)
-		handleInjectPipelineMemoryBarriers(mCommandBuffers[currFrame], pipelineToRender);
+		mActiveRenderGraph.handleInjectPipelineMemoryBarriers(mCommandBuffers[currFrame], pipelineToRender, fpCmdPipelineBarrier2);
 
 		//Executes all drawable/executables (mesh rendering or compute dispatches) by material (or by pipeline for compute)
 		for (const Drawable* currDrawable :
@@ -883,20 +883,6 @@ bool VulkanManager::createCommandBuffers()
 	return true;
 }
 
-void VulkanManager::handleInjectPipelineMemoryBarriers(VkCommandBuffer commandBuffer, Pipeline* sourcePipeline)
-{
-	const PipelineDependencyInfo* depInfo = sourcePipeline->getPipelineDependencyInfo();
-	if (depInfo->dependsOnPipeline != nullptr)
-	{
-		VkDependencyInfo dependencyInfo{};
-		dependencyInfo.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
-		dependencyInfo.bufferMemoryBarrierCount = static_cast<uint32_t>(depInfo->buffMemBarriers.size());
-		dependencyInfo.pBufferMemoryBarriers = depInfo->buffMemBarriers.data();
-
-		fpCmdPipelineBarrier2(commandBuffer, &dependencyInfo);
-	}
-}
-
 bool VulkanManager::createSyncObjects()
 {
 	size_t numSwapChainImages = mSwapChainImages.size();
@@ -1104,6 +1090,11 @@ bool VulkanManager::createTextureImage(VkImage& textureImage, VkDeviceMemory& te
 void VulkanManager::markFramebuffersResized()
 {
 	mFramebuffersResized = true;
+}
+
+void VulkanManager::addRenderGraphDependencyInfo(Pipeline* targetPipeline, const PipelineDependencyInfo& depInfo)
+{
+	mActiveRenderGraph.addDependencyInfo(targetPipeline, depInfo);
 }
 
 bool QueueFamiliesData::hasAllNecessaryFamilies() const

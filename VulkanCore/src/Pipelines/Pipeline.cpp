@@ -16,5 +16,3 @@ VkPipelineLayout Pipeline::getPipelineLayout() const { return mPipelineLayout; }
 const std::vector<const DescriptorSetData*>& Pipeline::getPipelineDescriptorSetsData() const { return mPipelineDescriptorSets; }
 uint32_t Pipeline::getPipelineID() const { return mPipelineID; }
 bool Pipeline::getIsComputePipeline() const { return mIsComputePipeline; }
-void Pipeline::setDependencyInfo(PipelineDependencyInfo dependencyInfo) { mDependencyInfo = dependencyInfo; }
-PipelineDependencyInfo* Pipeline::getPipelineDependencyInfo() { return &mDependencyInfo; }

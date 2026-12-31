@@ -11,12 +11,12 @@ void RenderGraph::handleAddPipelineToOrderedList(Pipeline* pipelineToAdd)
 	for (size_t i = 0; i < pipelineCount; i++)
 	{
 		//TODO: Add automatic detection of pipeline dependency here and setting of memory barrier for pipeline here
-		if (pipelineToAdd->getPipelineDependencyInfo()->dependsOnPipeline == mActivePipelines_Ordered[i])
+		if (mDependencyMap[pipelineToAdd].dependsOnPipeline == mActivePipelines_Ordered[i])
 		{
 			lastPipelineToDependOn = static_cast<int>(i);
 		}
 
-		if (mActivePipelines_Ordered[i]->getPipelineDependencyInfo()->dependsOnPipeline == pipelineToAdd)
+		if (mDependencyMap[mActivePipelines_Ordered[i]].dependsOnPipeline == pipelineToAdd)
 		{
 			lastPipelineThatDependsOn = static_cast<int>(i);
 		}
@@ -32,7 +32,7 @@ void RenderGraph::handleAddPipelineToOrderedList(Pipeline* pipelineToAdd)
 	(void)lastPipelineToDependOn; //To be used
 }
 
-void RenderGraph::addRenderNodeToTree(RenderNode drawableDataToAdd)
+void RenderGraph::addDrawableDataToTree(DrawableData drawableDataToAdd)
 {
 	if (mRenderTree.find(drawableDataToAdd.materialToDrawWith->pipelineForMaterial) == mRenderTree.end())
 	{
@@ -41,10 +41,10 @@ void RenderGraph::addRenderNodeToTree(RenderNode drawableDataToAdd)
 	}
 
 	mRenderTree[drawableDataToAdd.materialToDrawWith->pipelineForMaterial].push_back(drawableDataToAdd.drawable);
-	registerRenderNodeDependencies(drawableDataToAdd);
+	registerDrawableDataDependencies(drawableDataToAdd);
 }
 
-void RenderGraph::removeRenderNodeFromTree(const RenderNode drawableDataToRemove)
+void RenderGraph::removeDrawableDataFromTree(const DrawableData drawableDataToRemove)
 {
 	if (mRenderTree.find(drawableDataToRemove.materialToDrawWith->pipelineForMaterial) == mRenderTree.end())
 	{
@@ -71,29 +71,29 @@ void RenderGraph::removeRenderNodeFromTree(const RenderNode drawableDataToRemove
 	}
 }
 
-void RenderGraph::buildRenderTree(std::vector<RenderNode> activeDrawablesData)
+void RenderGraph::buildRenderTree(std::vector<DrawableData> activeDrawablesData)
 {
-	for (const RenderNode& activeRenderNode : activeDrawablesData)
+	for (const DrawableData& activeDrawableData : activeDrawablesData)
 	{
-		addRenderNodeToTree(activeRenderNode);
+		addDrawableDataToTree(activeDrawableData);
 	}
 }
 
-void RenderGraph::registerRenderNodeDependencies(RenderNode drawableData)
+void RenderGraph::registerDrawableDataDependencies(DrawableData drawableData)
 {
 	//Handles checking if drawable being added has a dependencies from another pipeline (such as the drawable rendering a buffer being 
 	// written to by another active pipeline)
 	if (drawableData.drawable == nullptr) { return; }
 
-	PipelineDependencyInfo* depInfo = drawableData.materialToDrawWith->pipelineForMaterial->getPipelineDependencyInfo();
+	PipelineDependencyInfo& depInfo = mDependencyMap[drawableData.materialToDrawWith->pipelineForMaterial];
 
-	if (depInfo->dependsOnPipeline == nullptr) { return; }
+	if (depInfo.dependsOnPipeline == nullptr) { return; }
 
-	depInfo->buffMemBarriers.clear();
+	depInfo.buffMemBarriers_FiF.clear();
 
 	//Adds memory barrier for pipelines that write to the vertex buffer of the drawable (eg. compute -> graphics)
 	//TODO: Refactor so that this is not checked for all drawable vertex buffers
-	for (const DescriptorSetData* descriptorSet : depInfo->dependsOnPipeline->getPipelineDescriptorSetsData())
+	for (const DescriptorSetData* descriptorSet : depInfo.dependsOnPipeline->getPipelineDescriptorSetsData())
 	{
 		for (const UniformBufferDescriptor& buffDescriptor : descriptorSet->getUniformBufferDescriptors())
 		{
@@ -103,6 +103,7 @@ void RenderGraph::registerRenderNodeDependencies(RenderNode drawableData)
 			//If one buffer infos vector has less than the other, then it is assumed that these buffers contain imutable data
 			// If they are not equal then it is assumed one of the vectors is of length 1 and the other has more than 1
 			if (depBuffInfos.size() != indBuffInfos.size()) { continue; }
+			if (buffDescriptor.getSourceFromPastFrame()) { continue; }
 
 			uint32_t framesInFlight = static_cast<uint32_t>(depBuffInfos.size());
 			for (uint32_t frame = 0; frame < framesInFlight; frame++)
@@ -126,7 +127,7 @@ void RenderGraph::registerRenderNodeDependencies(RenderNode drawableData)
 
 					//Adds memory barrier data to pipeline (TODO: Since this memory barrier data is based on a specific drawable and not a 
 					// whole pipeline, perhaps look into injecting memory barriers per object)
-					depInfo->buffMemBarriers.push_back(buffBarrier);
+					depInfo.buffMemBarriers_FiF.push_back(buffBarrier);
 				}
 			}
 		}
@@ -135,14 +136,14 @@ void RenderGraph::registerRenderNodeDependencies(RenderNode drawableData)
 
 void RenderGraph::registerPipelineDependencies(Pipeline* pipeline)
 {
-	Pipeline* pipelineToDependOn = pipeline->getPipelineDependencyInfo()->dependsOnPipeline;
+	Pipeline* pipelineToDependOn = mDependencyMap[pipeline].dependsOnPipeline;
 
 	if (pipelineToDependOn == nullptr) { return; }
 
 	//TODO: Find more efficient way to search for dependencies
 	// Iterates over all uniform buffers in each descriptor set of both pipelines to identify buffers that are 
 	// shared and written to by the dependency pipeline 
-	PipelineDependencyInfo* depInfo = pipeline->getPipelineDependencyInfo();
+	PipelineDependencyInfo& depInfo = mDependencyMap[pipeline];
 	for (const DescriptorSetData* depDescriptorSet : pipelineToDependOn->getPipelineDescriptorSetsData())
 	{
 		for (const UniformBufferDescriptor& depBuffDescriptor : depDescriptorSet->getUniformBufferDescriptors())
@@ -175,13 +176,38 @@ void RenderGraph::registerPipelineDependencies(Pipeline* pipeline)
 							buffBarrier.offset = depBuffInfos[frame].offset;
 
 							//Adds memory barrier
-							depInfo->buffMemBarriers.push_back(buffBarrier);
+							depInfo.buffMemBarriers_FiF.push_back(buffBarrier);
 						}
 					}
 				}
 			}
 		}
 	}
+}
+
+void RenderGraph::handleInjectPipelineMemoryBarriers(VkCommandBuffer commandBuffer, Pipeline* sourcePipeline,
+	void(__stdcall* fpCmdPipelineBarrier2)(VkCommandBuffer, const VkDependencyInfo*))
+{
+	const PipelineDependencyInfo& depInfo = mDependencyMap[sourcePipeline];
+	if (depInfo.dependsOnPipeline != nullptr)
+	{
+		VkDependencyInfo dependencyInfo{};
+		dependencyInfo.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+		dependencyInfo.bufferMemoryBarrierCount = static_cast<uint32_t>(depInfo.buffMemBarriers_FiF.size());
+		dependencyInfo.pBufferMemoryBarriers = depInfo.buffMemBarriers_FiF.data();
+
+		fpCmdPipelineBarrier2(commandBuffer, &dependencyInfo);
+	}
+}
+
+void RenderGraph::addDependencyInfo(Pipeline* targetPipeline, const PipelineDependencyInfo& dependencyInfo)
+{
+	mDependencyMap[targetPipeline] = dependencyInfo;
+}
+
+const PipelineDependencyInfo& RenderGraph::getPipelineDependencyInfo(Pipeline* targetPipeline)
+{
+	return mDependencyMap[targetPipeline];
 }
 
 //Inline one liners
