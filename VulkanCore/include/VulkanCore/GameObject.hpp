@@ -17,16 +17,16 @@ struct Transform {
 class GameObject {
 public:
 	GameObject();
-	GameObject(const Material* pMaterial, const Mesh* pMeshToRender);
+	GameObject(const Material* pMaterial, const Model* pMeshToRender);
 
 	const Material* getMaterial() const;
-	const Mesh* getMesh() const;
+	const Model* getModel() const;
 
 private:
 	//UniformDescriptorManager mUniformDescriptorManager;
 
 	const Material* mpMaterial = nullptr;
-	const Mesh* mpMeshToRender = nullptr;
+	const Model* mpMeshToRender = nullptr;
 
 	Transform mTranform;
 

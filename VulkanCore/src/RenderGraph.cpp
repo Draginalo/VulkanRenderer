@@ -6,7 +6,7 @@ void RenderGraph::handleAddPipelineToOrderedList(Pipeline* pipelineToAdd)
 	int lastPipelineToDependOn = -1;
 	int lastPipelineThatDependsOn = -1;
 
-	//handleRegisterPipelineDependencyData(pipelineToAdd);
+	//registerPipelineDependencies(pipelineToAdd);
 
 	for (size_t i = 0; i < pipelineCount; i++)
 	{
@@ -32,7 +32,7 @@ void RenderGraph::handleAddPipelineToOrderedList(Pipeline* pipelineToAdd)
 	(void)lastPipelineToDependOn; //To be used
 }
 
-void RenderGraph::addDrawableToRenderTree(DrawableData drawableDataToAdd)
+void RenderGraph::addRenderNodeToTree(RenderNode drawableDataToAdd)
 {
 	if (mRenderTree.find(drawableDataToAdd.materialToDrawWith->pipelineForMaterial) == mRenderTree.end())
 	{
@@ -41,10 +41,10 @@ void RenderGraph::addDrawableToRenderTree(DrawableData drawableDataToAdd)
 	}
 
 	mRenderTree[drawableDataToAdd.materialToDrawWith->pipelineForMaterial].push_back(drawableDataToAdd.drawable);
-	handleRegisterDrawableDependencyData(drawableDataToAdd);
+	registerRenderNodeDependencies(drawableDataToAdd);
 }
 
-void RenderGraph::removeDrawableFromRenderTree(const DrawableData drawableDataToRemove)
+void RenderGraph::removeRenderNodeFromTree(const RenderNode drawableDataToRemove)
 {
 	if (mRenderTree.find(drawableDataToRemove.materialToDrawWith->pipelineForMaterial) == mRenderTree.end())
 	{
@@ -71,15 +71,15 @@ void RenderGraph::removeDrawableFromRenderTree(const DrawableData drawableDataTo
 	}
 }
 
-void RenderGraph::buildRenderTree(std::vector<DrawableData> activeDrawablesData)
+void RenderGraph::buildRenderTree(std::vector<RenderNode> activeDrawablesData)
 {
-	for (const DrawableData& activeDrawableData : activeDrawablesData)
+	for (const RenderNode& activeRenderNode : activeDrawablesData)
 	{
-		addDrawableToRenderTree(activeDrawableData);
+		addRenderNodeToTree(activeRenderNode);
 	}
 }
 
-void RenderGraph::handleRegisterDrawableDependencyData(DrawableData drawableData)
+void RenderGraph::registerRenderNodeDependencies(RenderNode drawableData)
 {
 	//Handles checking if drawable being added has a dependencies from another pipeline (such as the drawable rendering a buffer being 
 	// written to by another active pipeline)
@@ -133,7 +133,7 @@ void RenderGraph::handleRegisterDrawableDependencyData(DrawableData drawableData
 	}
 }
 
-void RenderGraph::handleRegisterPipelineDependencyData(Pipeline* pipeline)
+void RenderGraph::registerPipelineDependencies(Pipeline* pipeline)
 {
 	Pipeline* pipelineToDependOn = pipeline->getPipelineDependencyInfo()->dependsOnPipeline;
 

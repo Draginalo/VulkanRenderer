@@ -5,7 +5,7 @@
 #define TINYOBJLOADER_IMPLEMENTATION
 #include <tiny_obj_loader.h>
 
-bool loadModel(const char* filepath, std::vector<Vertex3D>* vertices, std::vector<uint32_t>* indecies)
+bool loadModel(const char* modelPath, const char* materialBasePath, ModelData& modelData)
 {
 	tinyobj::attrib_t attrib;
 
@@ -14,17 +14,27 @@ bool loadModel(const char* filepath, std::vector<Vertex3D>* vertices, std::vecto
 	std::string warning;
 	std::string error;
 
-	if (!tinyobj::LoadObj(&attrib, &shapes, &materials, &warning, &error, filepath))
+	if (!tinyobj::LoadObj(&attrib, &shapes, &materials, &warning, &error, modelPath, materialBasePath))
 	{
-		std::cout << "\nFailed to load obj file: " << filepath << std::endl << "With errors: " << error << std::endl;
+		std::cout << "\nFailed to load obj file: " << modelPath << std::endl << "With errors: " << error << std::endl;
 		return false;
 	}
 
 	std::unordered_map<Vertex3D, uint32_t> uniqueVertices{};
 
-	for (const tinyobj::shape_t& shape : shapes)
+	modelData.subMeshes.resize(shapes.size());
+
+	for (uint32_t i = 0; i < (uint32_t)shapes.size(); i++)
 	{
-		for (const tinyobj::index_t& index : shape.mesh.indices)
+		if (shapes[i].mesh.material_ids[0] == -1) { assert("ERROR LOADING MODEL MATERIALS"); }
+
+		modelData.subMeshes[i].firstIndex = (uint32_t)modelData.indecies.size();
+		modelData.subMeshes[i].firstVertex = (uint32_t)modelData.vertices.size();
+		modelData.subMeshes[i].numIndecies = 0;
+		modelData.subMeshes[i].numVertices = 0;
+		modelData.subMeshes[i].materialIndex = static_cast<uint32_t>(shapes[i].mesh.material_ids[0]);
+
+		for (const tinyobj::index_t& index : shapes[i].mesh.indices)
 		{
 			Vertex3D vertex{};
 			vertex.position = {
@@ -43,11 +53,13 @@ bool loadModel(const char* filepath, std::vector<Vertex3D>* vertices, std::vecto
 			//Does not add duplicate verticies (records index of that first recorded vertex instead)
 			if (uniqueVertices.count(vertex) == 0)
 			{
-				uniqueVertices[vertex] = static_cast<uint32_t>(vertices->size());
-				vertices->push_back(vertex);
+				uniqueVertices[vertex] = static_cast<uint32_t>(modelData.vertices.size());
+				modelData.vertices.push_back(vertex);
+				modelData.subMeshes[i].numVertices++;
 			}
 
-			indecies->push_back(uniqueVertices[vertex]);
+			modelData.indecies.push_back(uniqueVertices[vertex]);
+			modelData.subMeshes[i].numIndecies++;
 		}
 	}
 

@@ -2,7 +2,8 @@
 
 #include <vector>
 #include <iostream>
+#include "VulkanCore/Mesh/Model.hpp"
 
 #include "VulkanCore/Helpers/VertexInputData.hpp"
 
-bool loadModel(const char* filepath, std::vector<Vertex3D>* vertices, std::vector<uint32_t>* indecies);
+bool loadModel(const char* modelPath, const char* materialBasePath, ModelData& modelData);

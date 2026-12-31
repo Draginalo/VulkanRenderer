@@ -761,16 +761,17 @@ uint32_t VulkanManager::addDescriptor(uint32_t descriptorSetHandle, UniformImage
 	return mUniformDescriptorManager.addDescriptor(descriptorSetHandle, descriptor);
 }
 
-bool VulkanManager::loadMeshFromFile(const char* path, Mesh& mesh)
+bool VulkanManager::loadModelFromFile(const char* modelPath, const char* materialBasePath, Model& model)
 {
-	std::vector<Vertex3D> vertices;
-	std::vector<uint32_t> indecies;
+	ModelData modelData;
 
-	if (!loadModel(path, &vertices, &indecies)) { return false; }
+	if (!loadModel(modelPath, materialBasePath, modelData)) { return false; }
+
+	model.assignModelData(modelData);
 
 	bool res = true;
-	VkDeviceSize vertBuffSize = sizeof(Vertex3D) * vertices.size();
-	VkDeviceSize indeciesBuffSize = sizeof(indecies[0]) * static_cast<uint32_t>(indecies.size());
+	VkDeviceSize vertBuffSize = sizeof(Vertex3D) * modelData.vertices.size();
+	VkDeviceSize indeciesBuffSize = sizeof(modelData.indecies[0]) * static_cast<uint32_t>(modelData.indecies.size());
 	
 	VkBuffer vertexBuff;
 	VkDeviceMemory vertexBuffMem;
@@ -778,18 +779,18 @@ bool VulkanManager::loadMeshFromFile(const char* path, Mesh& mesh)
 	VkBuffer indeciesBuff;
 	VkDeviceMemory indeciesBuffMem;
 
-	res = createAndFillBuffer(vertexBuff, vertexBuffMem, vertices.data(), vertBuffSize,
+	res = createAndFillBuffer(vertexBuff, vertexBuffMem, modelData.vertices.data(), vertBuffSize,
 		VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 
 	if (!res) { return false; }
 
-	res = createAndFillBuffer(indeciesBuff, indeciesBuffMem, indecies.data(), indeciesBuffSize,
+	res = createAndFillBuffer(indeciesBuff, indeciesBuffMem, modelData.indecies.data(), indeciesBuffSize,
 		VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 
 	if (!res) { return false; }
 
-	mesh.assignVertexBuffer(vertexBuff, vertexBuffMem, Vertex3D::getVertexInputData());
-	mesh.assignIndeciesBuffer(indeciesBuff, indeciesBuffMem, static_cast<uint32_t>(indecies.size()));
+	model.assignVertexBuffer(vertexBuff, vertexBuffMem, Vertex3D::getVertexInputData());
+	model.assignIndeciesBuffer(indeciesBuff, indeciesBuffMem, static_cast<uint32_t>(modelData.indecies.size()));
 
 	return res;
 }

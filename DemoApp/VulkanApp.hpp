@@ -23,7 +23,7 @@ private:
 
 	ModelViewProjectionUniformObject mMVP_UniformObject{};
 
-	Mesh mHouseMesh{};
+	Model mHouseModel{};
 
 	VulkanManager mVM;
 

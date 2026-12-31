@@ -51,7 +51,7 @@ enum Scene
 struct SceneData 
 {
 	const char* name = "";
-	std::vector<DrawableData> sceneGameObjects = {};
+	std::vector<RenderNode> sceneGameObjects = {};
 	Scene sceneType = {};
 	bool selected = false;
 
@@ -84,7 +84,7 @@ public:
 		VkImageView& imageView, VkDeviceMemory& imageMemory);
 	bool createTextureResources(const char* path, VkImage& textureImage, VkImageView& textureImageView, VkSampler& textureSampler,
 		VkDeviceMemory& textureImageMemory);
-	bool loadMeshFromFile(const char* path, Mesh& mesh);
+	bool loadModelFromFile(const char* modelPath, const char* materialBasePath, Model& model);
 	bool loadShaderModule(const char* path, VkShaderModule& module);
 
 

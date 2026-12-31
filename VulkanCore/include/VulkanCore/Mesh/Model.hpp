@@ -9,11 +9,28 @@
 #include "VulkanCore/Helpers/VertexInputData.hpp"
 #include "Drawable.hpp"
 
-//For drawing loaded (immutable) mesh data
-class Mesh : public Drawable {
-public:
-	~Mesh() {}
+struct MeshData
+{
+	uint32_t firstVertex;
+	uint32_t firstIndex;
+	uint32_t numVertices;
+	uint32_t numIndecies;
+	uint32_t materialIndex;
+};
 
+struct ModelData
+{
+	std::vector<MeshData> subMeshes;
+	std::vector<Vertex3D> vertices;
+	std::vector<uint32_t> indecies;
+};
+
+//For drawing loaded (immutable) mesh data
+class Model : public Drawable {
+public:
+	~Model() {}
+
+	void assignModelData(ModelData& modelData);
 	void assignVertexBuffer(VkBuffer vertexBuff, VkDeviceMemory vertexBuffMem, VertexInputData vertexInputData);
 	void assignIndeciesBuffer(VkBuffer indeciesBuff, VkDeviceMemory indeciesBuffMem, uint32_t numIndecies);
 
@@ -24,6 +41,7 @@ public:
 
 	const VertexInputData* getVertexInputData() const;
 protected:
+	ModelData mModelData;
 	VertexInputData mVertexInputData{};
 
 	VkBuffer mVertexBuffer = VK_NULL_HANDLE;

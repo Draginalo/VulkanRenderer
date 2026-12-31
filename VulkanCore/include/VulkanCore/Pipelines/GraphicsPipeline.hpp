@@ -2,7 +2,7 @@
 
 #include <vulkan/vulkan.h>
 #include "Pipeline.hpp"
-#include "VulkanCore/Mesh/Mesh.hpp"
+#include "VulkanCore/Mesh/Model.hpp"
 
 #include <iostream>
 #include <fstream>

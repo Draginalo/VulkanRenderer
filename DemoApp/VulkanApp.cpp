@@ -72,7 +72,7 @@ bool VulkanApp::init(GLFWwindow* window)
 
 	mVM.createTextureResources("Assets/Models/Room/room.png", mTextureImage, mTextureImageView, mTextureSampler, mTextureMemory);
 
-	mVM.loadMeshFromFile("Assets/Models/Room/room.obj", mHouseMesh);
+	mVM.loadModelFromFile("Assets/Models/zeldaIsland/zeldaIsland.obj", "Assets/Models/zeldaIsland", mHouseModel);
 
 	////Manual defining of the uniform descriptors for the pipelines to be used
 
@@ -179,7 +179,7 @@ bool VulkanApp::init(GLFWwindow* window)
 	configValues.shaderStages = static_cast<uint32_t>(gp1Shaders.size());
 	configValues.descriptorSets = { mVM.getUniformDescriptorManager().getDescriptorSet(mModelDesSetHandle) };
 	configValues.viewportExtent = swapChainExtent;
-	configValues.pVertexInputData = mHouseMesh.getVertexInputData();
+	configValues.pVertexInputData = mHouseModel.getVertexInputData();
 	configValues.usingDynamicRendering = mVM.getUsingDynamicRendering();
 	configValues.pSwapChainImageViews = &mVM.getSwapChainImageViews();
 
@@ -233,16 +233,16 @@ bool VulkanApp::init(GLFWwindow* window)
 	mHouseMat = { &mGraphicsPipelineStorageList[0] };
 	mParticlesMat = { &mGraphicsPipelineStorageList[1] };
 	mComputeParticlesMat = { &mComputePipelineStorageList[0] };
-	mHouseGameObject = GameObject(&mHouseMat, &mHouseMesh);
+	mHouseGameObject = GameObject(&mHouseMat, &mHouseModel);
 
 	//Configure drawable data for scenes
-	std::vector<DrawableData> scene1DrawablesData =
+	std::vector<RenderNode> scene1DrawablesData =
 	{
 		//Adds game object as a drawable to render
-		{ mHouseGameObject.getMesh(), mHouseGameObject.getMaterial()},
+		{ mHouseGameObject.getModel(), mHouseGameObject.getMaterial()},
 	};
 
-	std::vector<DrawableData> scene2DrawablesData =
+	std::vector<RenderNode> scene2DrawablesData =
 	{
 		//Compute pass for computing particles, followed by graphics pass for rendering particles (ordered when building render tree
 		// from established dependency on graphics pass depending on compute pass)
@@ -299,7 +299,7 @@ bool VulkanApp::drawFrame(float dt)
 
 	float time = std::chrono::duration<float, std::chrono::seconds::period>(startTime - currentTime).count();
 
-	mMVP_UniformObject.model = glm::rotate(glm::mat4(1.0f), time * glm::radians(90.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+	mMVP_UniformObject.model = glm::rotate(glm::scale(glm::mat4(1.0f), {0.1f,0.1f,0.1f}), time * glm::radians(90.0f), glm::vec3(0.0f, 0.0f, 1.0f));
 	mMVP_UniformObject.view = glm::lookAt(glm::vec3(2.0f, 2.0f, 2.0f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f));
 	mMVP_UniformObject.proj = glm::perspective(glm::radians(45.0f), (float)mVM.getSwapChainExtent().width / (float)mVM.getSwapChainExtent().height, 0.1f, 10.0f);
 	mMVP_UniformObject.proj[1][1] *= -1;
@@ -329,7 +329,7 @@ bool VulkanApp::drawFrame(float dt)
 		mParticleDrawer.setBufferDrawData(particleDrawData);
 
 		//Updates buffer dependencies
-		mVM.getRenderGraph().handleRegisterDrawableDependencyData({ &mParticleDrawer, &mParticlesMat });
+		mVM.getRenderGraph().registerRenderNodeDependencies({ &mParticleDrawer, &mParticlesMat });
 	}
 
 
@@ -412,9 +412,9 @@ void VulkanApp::handlePipelineChanges()
 
 	if (mSwapScenesTriggered)
 	{
-		for (const DrawableData& drawableData : mScenes[mCurrScene].sceneGameObjects)
+		for (const RenderNode& drawableData : mScenes[mCurrScene].sceneGameObjects)
 		{
-			mVM.getRenderGraph().removeDrawableFromRenderTree(drawableData);
+			mVM.getRenderGraph().removeRenderNodeFromTree(drawableData);
 		}
 
 		mScenes[mCurrScene].selected = false;
@@ -496,7 +496,7 @@ void VulkanApp::handlePipelineChanges()
 		configValues.shaderStages = static_cast<uint32_t>(gp1Shaders.size());
 		configValues.descriptorSets = { mVM.getUniformDescriptorManager().getDescriptorSet(mModelDesSetHandle) };
 		configValues.viewportExtent = swapChainExtent;
-		configValues.pVertexInputData = mHouseMesh.getVertexInputData();
+		configValues.pVertexInputData = mHouseModel.getVertexInputData();
 		configValues.usingDynamicRendering = mVM.getUsingDynamicRendering();
 		configValues.pSwapChainImageViews = &mVM.getSwapChainImageViews();
 
@@ -567,7 +567,7 @@ void VulkanApp::cleanup()
 	vkDestroyImage(mVM.getLogicalDevice(), mTextureImage, nullptr);
 	vkFreeMemory(mVM.getLogicalDevice(), mTextureMemory, nullptr);
 
-	mHouseMesh.cleanupBuffers(mVM.getLogicalDevice());
+	mHouseModel.cleanupBuffers(mVM.getLogicalDevice());
 
 	vkDestroyImageView(mVM.getLogicalDevice(), mDepthImageView, nullptr);
 	vkDestroyImage(mVM.getLogicalDevice(), mDepthImage, nullptr);

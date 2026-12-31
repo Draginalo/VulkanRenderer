@@ -5,7 +5,7 @@
 #include <unordered_map>
 #include <vector>
 
-struct DrawableData {
+struct RenderNode {
 	const Drawable* drawable;
 	const Material* materialToDrawWith;
 };
@@ -13,12 +13,12 @@ struct DrawableData {
 class RenderGraph {
 public:
 	void handleAddPipelineToOrderedList(Pipeline* pipelineToAdd);
-	void addDrawableToRenderTree(DrawableData drawableDataToAdd);
-	void removeDrawableFromRenderTree(const DrawableData drawableDataToRemove);
-	void buildRenderTree(std::vector<DrawableData> activeDrawablesData);
+	void addRenderNodeToTree(RenderNode drawableDataToAdd);
+	void removeRenderNodeFromTree(const RenderNode drawableDataToRemove);
+	void buildRenderTree(std::vector<RenderNode> activeDrawablesData);
 
-	void handleRegisterDrawableDependencyData(DrawableData drawableData);
-	void handleRegisterPipelineDependencyData(Pipeline* pipeline);
+	void registerRenderNodeDependencies(RenderNode drawableData);
+	void registerPipelineDependencies(Pipeline* pipeline);
 
 	std::vector<Pipeline*>* getOrderedActivePipelines();
 	std::unordered_map<Pipeline*, std::vector<const Drawable*>>&
