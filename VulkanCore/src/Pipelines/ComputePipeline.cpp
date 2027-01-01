@@ -57,16 +57,13 @@ void ComputePipeline::bindPipeline(VkCommandBuffer commandBuffer) const
 }
 
 bool ComputePipeline::recordPipelineCommands(VkCommandBuffer commandBuffer, const Drawable* drawable, VkImage& swapChainImage,
-	VkImageView& swapChainImageView, uint32_t imageIndex, uint32_t currFrame, void(__stdcall* fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*),
-	void(__stdcall* fpCmdEndRenderingKHR)(VkCommandBuffer)) const
+	VkImageView& swapChainImageView, uint32_t imageIndex, uint32_t currFrame) const
 {
 	(void)drawable;
 	(void)swapChainImage;
 	(void)swapChainImageView;
 	(void)currFrame;
 	(void)imageIndex;
-	(void)fpCmdBeginRenderingKHR;
-	(void)fpCmdEndRenderingKHR;
 
 	vkCmdDispatch(commandBuffer, mGroupCount.x, mGroupCount.y, mGroupCount.z);
 

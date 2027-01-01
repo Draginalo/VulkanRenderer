@@ -135,6 +135,10 @@ public:
 	// Don't forget to call updateDescriptorSets after all changes to descriptor sets have been made
 	void setUniformBufferDescriptorBinding(uint32_t descriptorHandle, uint32_t newBinding);
 
+	//Function pointers for additional feature functions
+	static void(__stdcall* fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*);
+	static void(__stdcall* fpCmdEndRenderingKHR)(VkCommandBuffer);
+	static void(__stdcall* fpCmdPipelineBarrier2)(VkCommandBuffer, const VkDependencyInfo*);
 private:
 	bool createInstance();
 	bool cleanupVulkan();
@@ -227,10 +231,6 @@ private:
 	VkQueue mComputeQueue = VK_NULL_HANDLE;
 	VkQueue mPresentQueue = VK_NULL_HANDLE;
 
-	//Function pointers for additional feature functions
-	void(__stdcall* fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*) {};
-	void(__stdcall* fpCmdEndRenderingKHR)(VkCommandBuffer) {};
-	void(__stdcall* fpCmdPipelineBarrier2)(VkCommandBuffer, const VkDependencyInfo*) {};
 	UpdateGUICallback mUpdateGUICallback;
 
 	GLFWwindow* mpWindow = nullptr;

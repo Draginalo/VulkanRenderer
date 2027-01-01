@@ -20,11 +20,9 @@ RenderNode RenderNode::createComputeNode(const ComputePipeline* computePipeline)
 }
 
 bool RenderNode::execute(VkCommandBuffer commandBuffer, VkImage& swapChainImage, VkImageView& swapChainImageView,
-	uint32_t imageIndex, uint32_t currFrame, void(__stdcall* fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*),
-	void(__stdcall* fpCmdEndRenderingKHR)(VkCommandBuffer)) const
+	uint32_t imageIndex, uint32_t currFrame) const
 {
-	return getPipeline()->recordPipelineCommands(commandBuffer, drawable, swapChainImage, swapChainImageView, imageIndex, currFrame, 
-		fpCmdBeginRenderingKHR, fpCmdEndRenderingKHR);
+	return getPipeline()->recordPipelineCommands(commandBuffer, drawable, swapChainImage, swapChainImageView, imageIndex, currFrame);
 }
 
 const Pipeline* RenderNode::getPipeline() const 

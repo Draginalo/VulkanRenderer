@@ -197,9 +197,7 @@ void GUIHandler::cleanupGUI()
 	vkDestroyDescriptorPool(mOwningDevice, mImGuiDescriptorPool, nullptr);
 }
 
-void GUIHandler::renderGUI_DynamicRender(VkCommandBuffer commandBuffer, VkExtent2D renderExtent,
-	VkImageView dtsImageView, void(__stdcall* fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*),
-	void(__stdcall* fpCmdEndRenderingKHR)(VkCommandBuffer))
+void GUIHandler::renderGUI_DynamicRender(VkCommandBuffer commandBuffer, VkExtent2D renderExtent, VkImageView dtsImageView)
 {
 	ImGui::Render();
 
@@ -220,11 +218,11 @@ void GUIHandler::renderGUI_DynamicRender(VkCommandBuffer commandBuffer, VkExtent
 	renderingInfo.renderArea.extent = renderExtent;
 	renderingInfo.layerCount = 1;
 
-	fpCmdBeginRenderingKHR(commandBuffer, &renderingInfo);
+	VulkanManager::fpCmdBeginRenderingKHR(commandBuffer, &renderingInfo);
 
 	ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), commandBuffer, VK_NULL_HANDLE);
 
-	fpCmdEndRenderingKHR(commandBuffer);
+	VulkanManager::fpCmdEndRenderingKHR(commandBuffer);
 }
 
 void GUIHandler::renderGUI(VkCommandBuffer commandBuffer, uint32_t framebufferIndex, VkExtent2D renderExtent)

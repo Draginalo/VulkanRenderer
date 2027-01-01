@@ -82,9 +82,7 @@ public:
 
 	void bindPipeline(VkCommandBuffer commandBuffer) const override;
 	bool recordPipelineCommands(VkCommandBuffer commandBuffer, const Drawable* drawable, VkImage& swapChainImage, 
-		VkImageView& swapChainImageView, uint32_t imageIndex, uint32_t currFrame,
-		void (__stdcall *fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*), 
-		void (__stdcall *fpCmdEndRenderingKHR)(VkCommandBuffer)) const override;
+		VkImageView& swapChainImageView, uint32_t imageIndex, uint32_t currFrame) const override;
 
 	void updateRenderExtents(VkExtent2D newExtents);
 	void updateAttachmentImages(std::vector<VkImage> newImages, std::vector<VkImageView> newImageViews);

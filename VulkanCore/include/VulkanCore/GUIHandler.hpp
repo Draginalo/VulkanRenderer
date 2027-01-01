@@ -19,9 +19,7 @@ public:
 	void cleanupGUI();
 
 	void renderGUI(VkCommandBuffer commandBuffer, uint32_t framebufferIndex, VkExtent2D renderExtent);
-	void renderGUI_DynamicRender(VkCommandBuffer commandBuffer, VkExtent2D renderExtent, VkImageView dtsImageView,
-		void(__stdcall* fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*),
-		void(__stdcall* fpCmdEndRenderingKHR)(VkCommandBuffer));
+	void renderGUI_DynamicRender(VkCommandBuffer commandBuffer, VkExtent2D renderExtent, VkImageView dtsImageView);
 private:
 	VkRenderPass mImGUIRenderPass;
 	VkDescriptorPool mImGuiDescriptorPool = VK_NULL_HANDLE;

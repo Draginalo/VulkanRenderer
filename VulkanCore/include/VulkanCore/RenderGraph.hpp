@@ -30,8 +30,7 @@ public:
 
 	//TODO: Potentially replace this with a callback for specific execution logic
 	bool execute(VkCommandBuffer commandBuffer, VkImage& swapChainImage, VkImageView& swapChainImageView,
-		uint32_t imageIndex, uint32_t currFrame, void(__stdcall* fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*),
-		void(__stdcall* fpCmdEndRenderingKHR)(VkCommandBuffer)) const;
+		uint32_t imageIndex, uint32_t currFrame) const;
 
 	const Pipeline* getPipeline() const;
 	void handleAdditionalDependencies(std::unordered_map<const Pipeline*, PipelineDependencyInfo>& depMap) const;

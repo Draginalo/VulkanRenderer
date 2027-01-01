@@ -8,6 +8,10 @@
 #define STB_IMAGE_IMPLEMENTATION
 #include <stb_image.h>
 
+void(__stdcall* VulkanManager::fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*) = nullptr;
+void(__stdcall* VulkanManager::fpCmdEndRenderingKHR)(VkCommandBuffer) = nullptr;
+void(__stdcall* VulkanManager::fpCmdPipelineBarrier2)(VkCommandBuffer, const VkDependencyInfo*) = nullptr;
+
 bool VulkanManager::initVulkan(GLFWwindow* window, uint32_t maxFramesInFlight)
 {
 	std::cout << "\nInitializing Vulkan" << std::endl;
@@ -120,7 +124,7 @@ bool VulkanManager::recordCommandBuffers(uint32_t currFrame, uint32_t imageIndex
 			mActiveRenderGraph.getRenderTree()[pipelineToRender])
 		{
 			currNode.execute(mCommandBuffers[currFrame], mSwapChainImages[imageIndex], mSwapChainImageViews[imageIndex], 
-				imageIndex, currFrame, fpCmdBeginRenderingKHR, fpCmdEndRenderingKHR);
+				imageIndex, currFrame);
 		}
 	}
 
@@ -129,8 +133,7 @@ bool VulkanManager::recordCommandBuffers(uint32_t currFrame, uint32_t imageIndex
 	if (mUsingDynamicRendering)
 	{
 		//Renders ImGui
-		mGUIHandler.renderGUI_DynamicRender(mCommandBuffers[currFrame], mSwapChainImageExtent, mSwapChainImageViews[imageIndex],
-			fpCmdBeginRenderingKHR, fpCmdEndRenderingKHR);
+		mGUIHandler.renderGUI_DynamicRender(mCommandBuffers[currFrame], mSwapChainImageExtent, mSwapChainImageViews[imageIndex]);
 
 		//Transitions swap chain image to the correct formats, accesses, and stages for presenting
 		transitionImageLayout(mCommandBuffers[currFrame], mSwapChainImages[imageIndex], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,

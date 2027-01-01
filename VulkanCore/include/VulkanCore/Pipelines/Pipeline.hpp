@@ -38,8 +38,7 @@ public:
 	virtual ~Pipeline() = default;
 
 	virtual bool recordPipelineCommands(VkCommandBuffer commandBuffer, const Drawable* drawable, VkImage& swapChainImage,
-		VkImageView& swapChainImageView, uint32_t imageIndex, uint32_t currFrame, void(__stdcall* fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*),
-		void(__stdcall* fpCmdEndRenderingKHR)(VkCommandBuffer)) const = 0;
+		VkImageView& swapChainImageView, uint32_t imageIndex, uint32_t currFrame) const = 0;
 
 	virtual void cleanupPipeline(VkDevice logicalDevice);
 

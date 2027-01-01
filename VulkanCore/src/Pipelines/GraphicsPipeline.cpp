@@ -3,6 +3,8 @@
 #include "VulkanCore/Helpers/TextureImageHelpers.hpp"
 #include "VulkanCore/Helpers/BufferHelpers.hpp"
 
+#include "VulkanCore/VulkanManager.hpp"
+
 bool GraphicsPipeline::createPipeline(VkDevice logicalDevice, const ConfigurablePipelineValues& configValues)
 {
 	if (!mPipelineDescriptorSets.empty() && mPipelineDescriptorSets[0]->getDescriptorSetLayout() == VK_NULL_HANDLE)
@@ -385,9 +387,7 @@ void GraphicsPipeline::bindPipeline(VkCommandBuffer commandBuffer) const
 }
 
 bool GraphicsPipeline::recordPipelineCommands(VkCommandBuffer commandBuffer, const Drawable* drawable, 
-	VkImage& swapChainImage, VkImageView& swapChainImageView, uint32_t imageIndex, uint32_t currFrame, 
-	void (__stdcall *fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*),
-	void (__stdcall *fpCmdEndRenderingKHR)(VkCommandBuffer)) const
+	VkImage& swapChainImage, VkImageView& swapChainImageView, uint32_t imageIndex, uint32_t currFrame) const
 {
 	(void)swapChainImage;
 	VkClearValue clearColor = { {{0.0f, 0.0f, 0.0f, 1.0f}} };
@@ -453,7 +453,7 @@ bool GraphicsPipeline::recordPipelineCommands(VkCommandBuffer commandBuffer, con
 		renderingInfo.layerCount = 1;
 		renderingInfo.pDepthAttachment = &depthAttachmentInfo;
 	
-		fpCmdBeginRenderingKHR(commandBuffer, &renderingInfo);
+		VulkanManager::fpCmdBeginRenderingKHR(commandBuffer, &renderingInfo);
 	}
 	else
 	{
@@ -483,7 +483,7 @@ bool GraphicsPipeline::recordPipelineCommands(VkCommandBuffer commandBuffer, con
 
 	if (mDynamicRenderingEnabled)
 	{
-		fpCmdEndRenderingKHR(commandBuffer);
+		VulkanManager::fpCmdEndRenderingKHR(commandBuffer);
 	}
 	else
 	{
