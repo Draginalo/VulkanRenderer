@@ -51,7 +51,7 @@ enum Scene
 struct SceneData 
 {
 	const char* name = "";
-	std::vector<DrawableData> sceneGameObjects = {};
+	std::vector<RenderNode> sceneGameObjects = {};
 	Scene sceneType = {};
 	bool selected = false;
 

@@ -51,14 +51,14 @@ bool ComputePipeline::createPipeline(VkDevice logicalDevice, VkShaderModule comp
 	return true;
 }
 
-void ComputePipeline::bindPipeline(VkCommandBuffer commandBuffer)
+void ComputePipeline::bindPipeline(VkCommandBuffer commandBuffer) const
 {
 	vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, mPipeline);
 }
 
 bool ComputePipeline::recordPipelineCommands(VkCommandBuffer commandBuffer, const Drawable* drawable, VkImage& swapChainImage,
 	VkImageView& swapChainImageView, uint32_t imageIndex, uint32_t currFrame, void(__stdcall* fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*),
-	void(__stdcall* fpCmdEndRenderingKHR)(VkCommandBuffer))
+	void(__stdcall* fpCmdEndRenderingKHR)(VkCommandBuffer)) const
 {
 	(void)drawable;
 	(void)swapChainImage;

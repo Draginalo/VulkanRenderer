@@ -34,6 +34,8 @@ private:
 	Material mParticlesMat{};
 	Material mComputeParticlesMat{};
 
+	RenderNode mpParticleDrawableNode;
+
 	//Scene data for managing which scenes to render
 	std::vector<SceneData> mScenes{};
 	SceneData mSelectedScene{};
@@ -78,7 +80,7 @@ private:
 	//Extra padding for x64 since x64 does not align to 16 but x86 does
 	#if defined(_WIN64) || defined(__x86_64__)
 		#if (defined(_DEBUG))
-		uint8_t padding[9]{};
+		uint8_t padding[1]{};
 		#else
 			uint8_t padding[6]{}; //Contributed by RenderGraph vector member
 		#endif

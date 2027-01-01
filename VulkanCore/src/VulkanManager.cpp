@@ -102,7 +102,7 @@ bool VulkanManager::recordCommandBuffers(uint32_t currFrame, uint32_t imageIndex
 			VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 1, nullptr);
 	}
 	//Loops though all active pipelines that are used by the drawables in the active scene
-	for (Pipeline* pipelineToRender : *mActiveRenderGraph.getOrderedActivePipelines())
+	for (const Pipeline* pipelineToRender : mActiveRenderGraph.getOrderedActivePipelines())
 	{
 		//Binds next active pipeline
 		pipelineToRender->bindPipeline(mCommandBuffers[currFrame]);
@@ -116,12 +116,11 @@ bool VulkanManager::recordCommandBuffers(uint32_t currFrame, uint32_t imageIndex
 		mActiveRenderGraph.handleInjectPipelineMemoryBarriers(mCommandBuffers[currFrame], pipelineToRender, fpCmdPipelineBarrier2);
 
 		//Executes all drawable/executables (mesh rendering or compute dispatches) by material (or by pipeline for compute)
-		for (const Drawable* currDrawable :
+		for (const RenderNode& currNode :
 			mActiveRenderGraph.getRenderTree()[pipelineToRender])
 		{
-			pipelineToRender->recordPipelineCommands(mCommandBuffers[currFrame], currDrawable,
-				mSwapChainImages[imageIndex], mSwapChainImageViews[imageIndex], imageIndex, currFrame, fpCmdBeginRenderingKHR,
-				fpCmdEndRenderingKHR);
+			currNode.execute(mCommandBuffers[currFrame], mSwapChainImages[imageIndex], mSwapChainImageViews[imageIndex], 
+				imageIndex, currFrame, fpCmdBeginRenderingKHR, fpCmdEndRenderingKHR);
 		}
 	}
 
@@ -180,7 +179,7 @@ VulkanManager::DrawResult VulkanManager::drawFrame()
 	vkResetFences(mLogicalDevice, 1, &mWhileRenderingFences[mCurrentFrame]);
 	
 	//Updates the uniform buffer data all active pipelines by copying updated data into buffers
-	for (Pipeline* pipelineToRender : *mActiveRenderGraph.getOrderedActivePipelines())
+	for (const Pipeline* pipelineToRender : mActiveRenderGraph.getOrderedActivePipelines())
 	{
 		mUniformDescriptorManager.updatePipelineSpecificUniformBuffer(pipelineToRender, mCurrentFrame);
 	}

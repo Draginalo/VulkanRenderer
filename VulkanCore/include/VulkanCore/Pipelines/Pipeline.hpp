@@ -15,7 +15,7 @@ class Pipeline;
 
 //Material struct for creating material based on a pipeline (for passing unique images, colors, etc)
 struct Material {
-	Pipeline* pipelineForMaterial = nullptr;
+	const Pipeline* pipelineForMaterial = nullptr;
 
 	//Explicit padding for compiler warning, since this struct's size is not divisable by 8 in x86
 	#if (defined(_M_IX86) || defined(__i386__))
@@ -39,7 +39,7 @@ public:
 
 	virtual bool recordPipelineCommands(VkCommandBuffer commandBuffer, const Drawable* drawable, VkImage& swapChainImage,
 		VkImageView& swapChainImageView, uint32_t imageIndex, uint32_t currFrame, void(__stdcall* fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*),
-		void(__stdcall* fpCmdEndRenderingKHR)(VkCommandBuffer)) = 0;
+		void(__stdcall* fpCmdEndRenderingKHR)(VkCommandBuffer)) const = 0;
 
 	virtual void cleanupPipeline(VkDevice logicalDevice);
 
@@ -49,7 +49,7 @@ public:
 	uint32_t getPipelineID() const;
 	bool getIsComputePipeline() const;
 
-	virtual void bindPipeline(VkCommandBuffer commandBuffer) = 0;
+	virtual void bindPipeline(VkCommandBuffer commandBuffer) const = 0;
 
 	Pipeline(const Pipeline&) = default;
 protected:

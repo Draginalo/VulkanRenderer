@@ -236,18 +236,19 @@ bool VulkanApp::init(GLFWwindow* window)
 	mHouseGameObject = GameObject(&mHouseMat, &mHouseModel);
 
 	//Configure drawable data for scenes
-	std::vector<DrawableData> scene1DrawablesData =
+	std::vector<RenderNode> scene1DrawablesData =
 	{
 		//Adds game object as a drawable to render
-		{ mHouseGameObject.getModel(), mHouseGameObject.getMaterial()},
+		RenderNode::createGraphicsNode(mHouseGameObject.getModel(), mHouseGameObject.getMaterial())
 	};
 
-	std::vector<DrawableData> scene2DrawablesData =
+	mpParticleDrawableNode = RenderNode::createGraphicsNode(&mParticleDrawer, &mParticlesMat);
+	std::vector<RenderNode> scene2DrawablesData =
 	{
 		//Compute pass for computing particles, followed by graphics pass for rendering particles (ordered when building render tree
 		// from established dependency on graphics pass depending on compute pass)
-		{ nullptr, &mComputeParticlesMat},
-		{ &mParticleDrawer, &mParticlesMat},
+		RenderNode::createComputeNode(&mComputePipelineStorageList[0]),
+		mpParticleDrawableNode
 	};
 
 	mScenes.push_back({ "Render Model",scene1DrawablesData,  MODEL, true });
@@ -329,7 +330,7 @@ bool VulkanApp::drawFrame(float dt)
 		mParticleDrawer.setBufferDrawData(particleDrawData);
 
 		//Updates buffer dependencies
-		mVM.getRenderGraph().registerDrawableDataDependencies({ &mParticleDrawer, &mParticlesMat });
+		mVM.getRenderGraph().updateNodeDependencies(&mpParticleDrawableNode);
 	}
 
 
@@ -412,7 +413,7 @@ void VulkanApp::handlePipelineChanges()
 
 	if (mSwapScenesTriggered)
 	{
-		for (const DrawableData& drawableData : mScenes[mCurrScene].sceneGameObjects)
+		for (const RenderNode& drawableData : mScenes[mCurrScene].sceneGameObjects)
 		{
 			mVM.getRenderGraph().removeDrawableDataFromTree(drawableData);
 		}

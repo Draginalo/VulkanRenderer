@@ -73,18 +73,18 @@ public:
 	void cleanupFrambuffers(VkDevice logicalDevice);
 
 	VkRenderPassBeginInfo getRenderPassBeginInfo(uint32_t framebufferIndex, VkExtent2D renderPassExtent, 
-		std::array<VkClearValue, 2> clearValues);
+		std::array<VkClearValue, 2> clearValues) const;
 
 	VkRenderPass getRenderPass() const;
 	bool noLoadedFramebuffers() const;
 
 	bool dynamicRenderingEnabled() const;
 
-	void bindPipeline(VkCommandBuffer commandBuffer) override;
+	void bindPipeline(VkCommandBuffer commandBuffer) const override;
 	bool recordPipelineCommands(VkCommandBuffer commandBuffer, const Drawable* drawable, VkImage& swapChainImage, 
 		VkImageView& swapChainImageView, uint32_t imageIndex, uint32_t currFrame,
 		void (__stdcall *fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*), 
-		void (__stdcall *fpCmdEndRenderingKHR)(VkCommandBuffer)) override;
+		void (__stdcall *fpCmdEndRenderingKHR)(VkCommandBuffer)) const override;
 
 	void updateRenderExtents(VkExtent2D newExtents);
 	void updateAttachmentImages(std::vector<VkImage> newImages, std::vector<VkImageView> newImageViews);

@@ -39,8 +39,8 @@ public:
 	void initDescriptorSets(VkDevice logicalDevice,
 		VkPhysicalDevice physicalDevice, uint32_t maxFramesInFlight);
 
-	void updatePipelineSpecificUniformBuffer(Pipeline* pipeline, uint32_t currFrame);
-	void bindPipelineSpecificDescriptorSet(VkCommandBuffer commandBuffer, Pipeline* pipeline, uint32_t currFrame);
+	void updatePipelineSpecificUniformBuffer(const Pipeline* pipeline, uint32_t currFrame);
+	void bindPipelineSpecificDescriptorSet(VkCommandBuffer commandBuffer, const Pipeline* pipeline, uint32_t currFrame);
 
 	void bindSSBOs(VkCommandBuffer commandBuffer, uint32_t currFrame, uint32_t numParticles);
 	bool addDataToSSBOs(VkDevice logicalDevice, void* pData, uint32_t descriptorHandle, uint32_t frame) const;

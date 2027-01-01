@@ -354,7 +354,7 @@ void GraphicsPipeline::cleanupFrambuffers(VkDevice logicalDevice)
 }
 
 VkRenderPassBeginInfo GraphicsPipeline::getRenderPassBeginInfo(uint32_t framebufferIndex, VkExtent2D renderPassExtent,
-	std::array<VkClearValue, 2> clearValues)
+	std::array<VkClearValue, 2> clearValues) const
 {
 	VkRenderPassBeginInfo renderPassBeginInfo{};
 	renderPassBeginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
@@ -368,7 +368,7 @@ VkRenderPassBeginInfo GraphicsPipeline::getRenderPassBeginInfo(uint32_t framebuf
 	return renderPassBeginInfo;
 }
 
-void GraphicsPipeline::bindPipeline(VkCommandBuffer commandBuffer)
+void GraphicsPipeline::bindPipeline(VkCommandBuffer commandBuffer) const
 {
 	vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, mPipeline);
 
@@ -387,7 +387,7 @@ void GraphicsPipeline::bindPipeline(VkCommandBuffer commandBuffer)
 bool GraphicsPipeline::recordPipelineCommands(VkCommandBuffer commandBuffer, const Drawable* drawable, 
 	VkImage& swapChainImage, VkImageView& swapChainImageView, uint32_t imageIndex, uint32_t currFrame, 
 	void (__stdcall *fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*),
-	void (__stdcall *fpCmdEndRenderingKHR)(VkCommandBuffer))
+	void (__stdcall *fpCmdEndRenderingKHR)(VkCommandBuffer)) const
 {
 	(void)swapChainImage;
 	VkClearValue clearColor = { {{0.0f, 0.0f, 0.0f, 1.0f}} };

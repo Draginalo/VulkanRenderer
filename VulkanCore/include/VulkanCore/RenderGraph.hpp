@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Pipelines/Pipeline.hpp"
+#include "Pipelines/ComputePipeline.hpp"
 #include "Mesh/Drawable.hpp"
 #include <unordered_map>
 #include <vector>
@@ -16,45 +17,60 @@ struct DrawableData {
 	const Material* materialToDrawWith;
 };
 
+enum RenderNodeType
+{
+	GRAPHICS,
+	COMPUTE
+};
+
 struct RenderNode {
-	virtual const Pipeline* getPipeline() const = 0;
-	virtual ~RenderNode() = default;
-};
+public:
+	static RenderNode createGraphicsNode(const Drawable* drawable, const Material* materialToDrawWith);
+	static RenderNode createComputeNode(const ComputePipeline* computePipeline);
 
-struct DrawableNode : RenderNode {
+	//TODO: Potentially replace this with a callback for specific execution logic
+	bool execute(VkCommandBuffer commandBuffer, VkImage& swapChainImage, VkImageView& swapChainImageView,
+		uint32_t imageIndex, uint32_t currFrame, void(__stdcall* fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*),
+		void(__stdcall* fpCmdEndRenderingKHR)(VkCommandBuffer)) const;
+
+	const Pipeline* getPipeline() const;
+	void handleAdditionalDependencies(std::unordered_map<const Pipeline*, PipelineDependencyInfo>& depMap) const;
+
+	bool operator==(const RenderNode& other) const;
+
 	const Drawable* drawable;
-	const Material* materialToDrawWith;
 
-	const Pipeline* getPipeline() const override;
-};
+	union {
+		const Material* materialToDrawWith;
+		const ComputePipeline* computePipeline;
+	};
 
-struct ComputeNode : RenderNode {
-	const Pipeline* pipeline;
+	RenderNodeType type;
 
-	const Pipeline* getPipeline() const override;
+private:
+	uint8_t padding[4] = {};
 };
 
 class RenderGraph {
 public:
-	void handleAddPipelineToOrderedList(Pipeline* pipelineToAdd);
-	void addDrawableDataToTree(DrawableData drawableDataToAdd);
-	void removeDrawableDataFromTree(const DrawableData drawableDataToRemove);
-	void buildRenderTree(std::vector<DrawableData> activeDrawablesData);
+	void handleAddPipelineToOrderedList(const Pipeline* pipelineToAdd);
+	void addNodeToTree(const RenderNode& nodeToAdd);
+	void removeDrawableDataFromTree(const RenderNode& nodeToRemove);
+	void buildRenderTree(std::vector<RenderNode> activeNodes);
 
-	void registerDrawableDataDependencies(DrawableData drawableData);
+	void updateNodeDependencies(const RenderNode* node);
 	void registerPipelineDependencies(Pipeline* pipeline);
 
-	void handleInjectPipelineMemoryBarriers(VkCommandBuffer commandBuffer, Pipeline* sourcePipeline,
+	void handleInjectPipelineMemoryBarriers(VkCommandBuffer commandBuffer, const Pipeline* sourcePipeline,
 		void(__stdcall* fpCmdPipelineBarrier2)(VkCommandBuffer, const VkDependencyInfo*));
 
 	void addDependencyInfo(Pipeline* targetPipeline, const PipelineDependencyInfo& dependencyInfo);
 	const PipelineDependencyInfo& getPipelineDependencyInfo(Pipeline* targetPipeline);
 
-	std::vector<Pipeline*>* getOrderedActivePipelines();
-	std::unordered_map<Pipeline*, std::vector<const Drawable*>>&
-		getRenderTree();
+	std::vector<const Pipeline*>& getOrderedActivePipelines();
+	std::unordered_map<const Pipeline*, std::vector<RenderNode>>& getRenderTree();
 private:
-	std::vector<Pipeline*> mActivePipelines_Ordered;
-	std::unordered_map<Pipeline*, PipelineDependencyInfo> mDependencyMap;
-	std::unordered_map<Pipeline*, std::vector<const Drawable*>> mRenderTree;
+	std::vector<const Pipeline*> mActivePipelines_Ordered;
+	std::unordered_map<const Pipeline*, PipelineDependencyInfo> mDependencyMap;
+	std::unordered_map<const Pipeline*, std::vector<RenderNode>> mRenderTree;
 };

@@ -15,10 +15,10 @@ public:
 
 	bool createPipeline(VkDevice logicalDevice, VkShaderModule computeShaderModule, 
 		std::vector<const DescriptorSetData*> descriptorSets, glm::uvec3 groupCount);
-	void bindPipeline(VkCommandBuffer commandBuffer) override;
+	void bindPipeline(VkCommandBuffer commandBuffer) const override;
 	bool recordPipelineCommands(VkCommandBuffer commandBuffer, const Drawable* drawable, VkImage& swapChainImage, 
 		VkImageView& swapChainImageView, uint32_t imageIndex, uint32_t currFrame, void (__stdcall *fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*),
-		void (__stdcall *fpCmdEndRenderingKHR)(VkCommandBuffer)) override;
+		void (__stdcall *fpCmdEndRenderingKHR)(VkCommandBuffer)) const override;
 private:
 	glm::uvec3 mGroupCount = { 0.0, 0.0, 0.0 };
 

@@ -1,6 +1,111 @@
 #include "VulkanCore/RenderGraph.hpp"
 
-void RenderGraph::handleAddPipelineToOrderedList(Pipeline* pipelineToAdd)
+RenderNode RenderNode::createGraphicsNode(const Drawable* drawable, const Material* materialToDrawWith)
+{
+	RenderNode newNode;
+	newNode.drawable = drawable;
+	newNode.materialToDrawWith = materialToDrawWith;
+	newNode.type = GRAPHICS;
+
+	return newNode;
+}
+
+RenderNode RenderNode::createComputeNode(const ComputePipeline* computePipeline)
+{
+	RenderNode newNode;
+	newNode.computePipeline = computePipeline;
+	newNode.type = COMPUTE;
+
+	return newNode;
+}
+
+bool RenderNode::execute(VkCommandBuffer commandBuffer, VkImage& swapChainImage, VkImageView& swapChainImageView,
+	uint32_t imageIndex, uint32_t currFrame, void(__stdcall* fpCmdBeginRenderingKHR)(VkCommandBuffer, const VkRenderingInfo*),
+	void(__stdcall* fpCmdEndRenderingKHR)(VkCommandBuffer)) const
+{
+	return getPipeline()->recordPipelineCommands(commandBuffer, drawable, swapChainImage, swapChainImageView, imageIndex, currFrame, 
+		fpCmdBeginRenderingKHR, fpCmdEndRenderingKHR);
+}
+
+const Pipeline* RenderNode::getPipeline() const 
+{ 
+	if (type == GRAPHICS)
+	{
+		return materialToDrawWith->pipelineForMaterial;
+	}
+
+	return computePipeline;
+}
+
+//NOTING: This would not be needed if using PVP for vertex buffers since the buffer descriptors would be looped through
+void RenderNode::handleAdditionalDependencies(std::unordered_map<const Pipeline*, PipelineDependencyInfo>& depMap) const
+{
+	//Handles checking if drawable being added has a dependencies from another pipeline (such as the drawable rendering a buffer being 
+	// written to by another active pipeline)
+	if (type != GRAPHICS || drawable == nullptr) { return; }
+
+	PipelineDependencyInfo& depInfo = depMap[materialToDrawWith->pipelineForMaterial];
+
+	if (depInfo.dependsOnPipeline == nullptr) { return; }
+
+	depInfo.buffMemBarriers_FiF.clear();
+
+	//Adds memory barrier for pipelines that write to the vertex buffer of the drawable (eg. compute -> graphics)
+	//TODO: Refactor so that this is not checked for all drawable vertex buffers
+	for (const DescriptorSetData* descriptorSet : depInfo.dependsOnPipeline->getPipelineDescriptorSetsData())
+	{
+		for (const UniformBufferDescriptor& buffDescriptor : descriptorSet->getUniformBufferDescriptors())
+		{
+			std::vector<VkDescriptorBufferInfo> depBuffInfos = buffDescriptor.getAllBuffersInfos_FiF();
+			std::vector<VkDescriptorBufferInfo> indBuffInfos = drawable->getBufferInfos_FiF();
+
+			//If one buffer infos vector has less than the other, then it is assumed that these buffers contain imutable data
+			// If they are not equal then it is assumed one of the vectors is of length 1 and the other has more than 1
+			if (depBuffInfos.size() != indBuffInfos.size()) { continue; }
+			if (buffDescriptor.getSourceFromPastFrame()) { continue; }
+
+			uint32_t framesInFlight = static_cast<uint32_t>(depBuffInfos.size());
+			for (uint32_t frame = 0; frame < framesInFlight; frame++)
+			{
+				//TODO: Reminder to potentially add a different type of synchronization if compute and graphics queues are 
+				// not the same 
+				if (depBuffInfos[frame].buffer == indBuffInfos[frame].buffer &&
+					depBuffInfos[frame].offset == indBuffInfos[frame].offset)
+				{
+					VkBufferMemoryBarrier2 buffBarrier{};
+					buffBarrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2;
+					buffBarrier.srcStageMask = buffDescriptor.shaderStageToPipelineStage();
+					buffBarrier.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_ATTRIBUTE_INPUT_BIT;
+					buffBarrier.srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+					buffBarrier.dstAccessMask = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT;
+					buffBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+					buffBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+					buffBarrier.buffer = depBuffInfos[frame].buffer;
+					buffBarrier.size = depBuffInfos[frame].range;
+					buffBarrier.offset = depBuffInfos[frame].offset;
+
+					//Adds memory barrier data to pipeline (TODO: Since this memory barrier data is based on a specific drawable and not a 
+					// whole pipeline, perhaps look into injecting memory barriers per object)
+					depInfo.buffMemBarriers_FiF.push_back(buffBarrier);
+				}
+			}
+		}
+	}
+}
+
+bool RenderNode::operator==(const RenderNode& other) const
+{
+	if (type != other.type) return false;
+
+	if (type == GRAPHICS)
+	{
+		return materialToDrawWith == other.materialToDrawWith && drawable == other.drawable;
+	}
+
+	return computePipeline == other.computePipeline;
+}
+
+void RenderGraph::handleAddPipelineToOrderedList(const Pipeline* pipelineToAdd)
 {
 	size_t pipelineCount = mActivePipelines_Ordered.size();
 	int lastPipelineToDependOn = -1;
@@ -32,29 +137,29 @@ void RenderGraph::handleAddPipelineToOrderedList(Pipeline* pipelineToAdd)
 	(void)lastPipelineToDependOn; //To be used
 }
 
-void RenderGraph::addDrawableDataToTree(DrawableData drawableDataToAdd)
+void RenderGraph::addNodeToTree(const RenderNode& nodeToAdd)
 {
-	if (mRenderTree.find(drawableDataToAdd.materialToDrawWith->pipelineForMaterial) == mRenderTree.end())
+	if (mRenderTree.find(nodeToAdd.getPipeline()) == mRenderTree.end())
 	{
-		mRenderTree[drawableDataToAdd.materialToDrawWith->pipelineForMaterial] = {};
-		handleAddPipelineToOrderedList(drawableDataToAdd.materialToDrawWith->pipelineForMaterial);
+		mRenderTree[nodeToAdd.getPipeline()] = {};
+		handleAddPipelineToOrderedList(nodeToAdd.getPipeline());
 	}
 
-	mRenderTree[drawableDataToAdd.materialToDrawWith->pipelineForMaterial].push_back(drawableDataToAdd.drawable);
-	registerDrawableDataDependencies(drawableDataToAdd);
+	mRenderTree[nodeToAdd.getPipeline()].push_back(nodeToAdd);
+	nodeToAdd.handleAdditionalDependencies(mDependencyMap);
 }
 
-void RenderGraph::removeDrawableDataFromTree(const DrawableData drawableDataToRemove)
+void RenderGraph::removeDrawableDataFromTree(const RenderNode& nodeToRemove)
 {
-	if (mRenderTree.find(drawableDataToRemove.materialToDrawWith->pipelineForMaterial) == mRenderTree.end())
+	if (mRenderTree.find(nodeToRemove.getPipeline()) == mRenderTree.end())
 	{
 		return;
 	}
 
 	//Finds and removes mesh from render tree
-	std::vector<const Drawable*>* meshListForMat = &mRenderTree[drawableDataToRemove.materialToDrawWith->pipelineForMaterial];
-	std::vector<const Drawable*>::iterator element = std::find(meshListForMat->begin(), meshListForMat->end(), 
-		drawableDataToRemove.drawable);
+	std::vector<RenderNode>* meshListForMat = &mRenderTree[nodeToRemove.getPipeline()];
+	std::vector<RenderNode>::iterator element = std::find(meshListForMat->begin(), meshListForMat->end(), 
+		nodeToRemove);
 
 	if (element == meshListForMat->end()) { return; }
 
@@ -63,75 +168,25 @@ void RenderGraph::removeDrawableDataFromTree(const DrawableData drawableDataToRe
 	//Removes pipeline from render graph and active pipelines list if no more materials are present that use the pipeline
 	if (meshListForMat->empty())
 	{
-		mRenderTree.erase(drawableDataToRemove.materialToDrawWith->pipelineForMaterial);
+		mRenderTree.erase(nodeToRemove.getPipeline());
 
-		std::vector<Pipeline*>::iterator pipelineElement = std::find(mActivePipelines_Ordered.begin(),
-			mActivePipelines_Ordered.end(), drawableDataToRemove.materialToDrawWith->pipelineForMaterial);
+		std::vector<const Pipeline*>::iterator pipelineElement = std::find(mActivePipelines_Ordered.begin(),
+			mActivePipelines_Ordered.end(), nodeToRemove.getPipeline());
 		mActivePipelines_Ordered.erase(pipelineElement);
 	}
 }
 
-void RenderGraph::buildRenderTree(std::vector<DrawableData> activeDrawablesData)
+void RenderGraph::buildRenderTree(std::vector<RenderNode> activeNodes)
 {
-	for (const DrawableData& activeDrawableData : activeDrawablesData)
+	for (const RenderNode& activeDrawableData : activeNodes)
 	{
-		addDrawableDataToTree(activeDrawableData);
+		addNodeToTree(activeDrawableData);
 	}
 }
 
-void RenderGraph::registerDrawableDataDependencies(DrawableData drawableData)
+void RenderGraph::updateNodeDependencies(const RenderNode* node)
 {
-	//Handles checking if drawable being added has a dependencies from another pipeline (such as the drawable rendering a buffer being 
-	// written to by another active pipeline)
-	if (drawableData.drawable == nullptr) { return; }
-
-	PipelineDependencyInfo& depInfo = mDependencyMap[drawableData.materialToDrawWith->pipelineForMaterial];
-
-	if (depInfo.dependsOnPipeline == nullptr) { return; }
-
-	depInfo.buffMemBarriers_FiF.clear();
-
-	//Adds memory barrier for pipelines that write to the vertex buffer of the drawable (eg. compute -> graphics)
-	//TODO: Refactor so that this is not checked for all drawable vertex buffers
-	for (const DescriptorSetData* descriptorSet : depInfo.dependsOnPipeline->getPipelineDescriptorSetsData())
-	{
-		for (const UniformBufferDescriptor& buffDescriptor : descriptorSet->getUniformBufferDescriptors())
-		{
-			std::vector<VkDescriptorBufferInfo> depBuffInfos = buffDescriptor.getAllBuffersInfos_FiF();
-			std::vector<VkDescriptorBufferInfo> indBuffInfos = drawableData.drawable->getBufferInfos_FiF();
-
-			//If one buffer infos vector has less than the other, then it is assumed that these buffers contain imutable data
-			// If they are not equal then it is assumed one of the vectors is of length 1 and the other has more than 1
-			if (depBuffInfos.size() != indBuffInfos.size()) { continue; }
-			if (buffDescriptor.getSourceFromPastFrame()) { continue; }
-
-			uint32_t framesInFlight = static_cast<uint32_t>(depBuffInfos.size());
-			for (uint32_t frame = 0; frame < framesInFlight; frame++)
-			{
-				//TODO: Reminder to potentially add a different type of synchronization if compute and graphics queues are 
-				// not the same 
-				if (depBuffInfos[frame].buffer == indBuffInfos[frame].buffer && 
-					depBuffInfos[frame].offset == indBuffInfos[frame].offset)
-				{
-					VkBufferMemoryBarrier2 buffBarrier{};
-					buffBarrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2;
-					buffBarrier.srcStageMask = buffDescriptor.shaderStageToPipelineStage();
-					buffBarrier.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_ATTRIBUTE_INPUT_BIT;
-					buffBarrier.srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
-					buffBarrier.dstAccessMask = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT;
-					buffBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-					buffBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-					buffBarrier.buffer = depBuffInfos[frame].buffer;
-					buffBarrier.size = depBuffInfos[frame].range;
-					buffBarrier.offset = depBuffInfos[frame].offset;
-
-					//Adds memory barrier data to pipeline (TODO: Since this memory barrier data is based on a specific drawable and not a 
-					// whole pipeline, perhaps look into injecting memory barriers per object)
-					depInfo.buffMemBarriers_FiF.push_back(buffBarrier);
-				}
-			}
-		}
-	}
+	node->handleAdditionalDependencies(mDependencyMap);
 }
 
 void RenderGraph::registerPipelineDependencies(Pipeline* pipeline)
@@ -185,7 +240,7 @@ void RenderGraph::registerPipelineDependencies(Pipeline* pipeline)
 	}
 }
 
-void RenderGraph::handleInjectPipelineMemoryBarriers(VkCommandBuffer commandBuffer, Pipeline* sourcePipeline,
+void RenderGraph::handleInjectPipelineMemoryBarriers(VkCommandBuffer commandBuffer, const Pipeline* sourcePipeline,
 	void(__stdcall* fpCmdPipelineBarrier2)(VkCommandBuffer, const VkDependencyInfo*))
 {
 	const PipelineDependencyInfo& depInfo = mDependencyMap[sourcePipeline];
@@ -211,6 +266,5 @@ const PipelineDependencyInfo& RenderGraph::getPipelineDependencyInfo(Pipeline* t
 }
 
 //Inline one liners
-std::vector<Pipeline*>* RenderGraph::getOrderedActivePipelines() { return &mActivePipelines_Ordered; }
-std::unordered_map<Pipeline*, std::vector<const Drawable*>>& RenderGraph::getRenderTree()
-{ return mRenderTree; }
+std::vector<const Pipeline*>& RenderGraph::getOrderedActivePipelines() { return mActivePipelines_Ordered; }
+std::unordered_map<const Pipeline*, std::vector<RenderNode>>& RenderGraph::getRenderTree() { return mRenderTree; }

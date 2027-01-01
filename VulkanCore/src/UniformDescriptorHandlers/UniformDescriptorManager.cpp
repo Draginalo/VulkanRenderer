@@ -188,7 +188,7 @@ bool UniformDescriptorManager::createSSBOs(VkDevice logicalDevice, VkPhysicalDev
 	return true;
 }
 
-void UniformDescriptorManager::updatePipelineSpecificUniformBuffer(Pipeline* pipeline, uint32_t currFrame)
+void UniformDescriptorManager::updatePipelineSpecificUniformBuffer(const Pipeline* pipeline, uint32_t currFrame)
 {
 	for (const DescriptorSetData* set : pipeline->getPipelineDescriptorSetsData())
 	{
@@ -197,7 +197,7 @@ void UniformDescriptorManager::updatePipelineSpecificUniformBuffer(Pipeline* pip
 }
 
 //TODO: Refactor to allow for more efficient binding and updating of uniforms (based on frequency)
-void UniformDescriptorManager::bindPipelineSpecificDescriptorSet(VkCommandBuffer commandBuffer, Pipeline* pipeline, 
+void UniformDescriptorManager::bindPipelineSpecificDescriptorSet(VkCommandBuffer commandBuffer, const Pipeline* pipeline, 
 	uint32_t currFrame)
 {
 	VkPipelineBindPoint bindPoint = pipeline->getIsComputePipeline() ? 
